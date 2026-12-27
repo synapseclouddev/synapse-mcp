@@ -6,6 +6,7 @@
 - **project:** leave files with application credentials out (#41) (#42)
 
 ### Chores
+- set the version files to 0.8.1 (#41) (#45)
 - **platform:** remove platform.toml (#39) (#40)
 
 ## v0.8.0 — 2026-12-27
