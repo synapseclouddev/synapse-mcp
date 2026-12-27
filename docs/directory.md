@@ -80,9 +80,9 @@ All have a title and hints, which the form reads from the server.
 
 | Kind | Tools |
 |---|---|
-| Read only | `list_nodes`, `get_cluster`, `add_machine`, `list_jobs`, `get_job`, `get_task`, `get_task_log`, `get_task_output`, `list_workflows`, `get_workflow` |
-| Write | `drain_node`, `resume_node` |
-| Destructive | `run_command`, `run_wasm`, `run_workflow`, `cancel_job`, `cancel_workflow`, `revoke_node` |
+| Read only | `nodes_list`, `cluster_get`, `nodes_add`, `jobs_list`, `jobs_get`, `jobs_results`, `tasks_get`, `tasks_log`, `tasks_output`, `workflows_list`, `workflows_get` |
+| Write | `nodes_drain`, `nodes_resume` |
+| Destructive | `jobs_run`, `jobs_test`, `jobs_wasm`, `workflows_run`, `jobs_cancel`, `workflows_cancel`, `nodes_revoke` |
 
 ### Compliance
 
@@ -132,7 +132,7 @@ A reviewer who needs access asks by email. **Never type a password in the form.*
 
 ## Risks of the review
 
-- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `run_command` that way, because it runs without a sandbox outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to connect and the documentation say that there is no sandbox. The review can still refuse it or ask for changes.
-- **Destructive removal.** `revoke_node` cannot be undone. It is marked destructive and its description asks for confirmation.
+- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `jobs_run` that way, because it runs without a sandbox outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to connect and the documentation say that there is no sandbox. The review can still refuse it or ask for changes.
+- **Destructive removal.** `nodes_revoke` cannot be undone. It is marked destructive and its description asks for confirmation.
 - **Early software.** Restarting the server asks everyone to connect again, and access ends after 7 days. A reviewer may see that as a failure to sign in.
 - **Ownership.** The directory asks for a domain that you own: `synapsecloud.dev`. The support address is in another domain, `actionplatform.io`.

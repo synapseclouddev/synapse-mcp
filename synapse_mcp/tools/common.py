@@ -1,10 +1,10 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
-from synapse_mcp.models import ProjectId
+from synapse_mcp.models import ARTIFACTS, CACHE, PATCH, Artifacts, CacheName, Placement, ProjectId
 
 READ = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
@@ -25,6 +25,21 @@ SAVE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
 )
 
+JobId = Annotated[str, Field(description="job_id of the job, from the tool that sent it or from jobs_list")]
+WorkflowId = Annotated[str, Field(description="id of the workflow, from workflows_run or workflows_list")]
+OutputName = Annotated[str, Field(description="Name of the file, from the outputs of the task")]
+Artifact = Annotated[Artifacts | None, Field(description=ARTIFACTS)]
+Patch = Annotated[bool, Field(description=PATCH)]
+Cache = Annotated[CacheName | None, Field(description=CACHE)]
+Place = Annotated[
+    Placement | None, Field(description="Which machines may take the work, and what it reserves on them")
+]
+Image = Annotated[
+    str | None,
+    Field(description="Container image to run in, on a machine with Docker. Default: the machine itself"),
+]
+Shell = Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")]
+Env = Annotated[dict[str, str] | None, Field(description="Environment variables of the command")]
 Wait = Annotated[int, Field(ge=0, le=45, description="Seconds to wait for the end before answering")]
 RequestKey = Annotated[
     str | None,
@@ -35,8 +50,8 @@ RequestKey = Annotated[
         "first run and never runs it twice. To run it again on purpose, use a new key",
     ),
 ]
-Timeout = Annotated[int, Field(ge=1, description="The task is killed after this time")]
-TaskId = Annotated[int, Field(ge=0)]
+Timeout = Annotated[int, Field(ge=1, description="Seconds after which each task is killed")]
+TaskId = Annotated[int, Field(ge=0, description="task_id of the task, from the tasks of its job")]
 Folder = Annotated[
     str | None,
     Field(

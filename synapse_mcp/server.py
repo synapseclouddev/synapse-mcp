@@ -13,15 +13,15 @@ Runs work on the machines of a Synapse cluster, which belong to the user.
 Commands run without a sandbox, with the permissions of the user of each machine. Show the user the exact \
 command and the machines it may reach before you send it. WebAssembly tasks run in a sandbox without network.
 
-Start with list_nodes. A run that is not finished when the tool returns goes on: read it with get_job or \
-get_workflow, and never send it again to check it. cancel_job and cancel_workflow stop it.
+Start with nodes_list. A run that is not finished when the tool returns goes on: read it with jobs_get or \
+workflows_get, and never send it again to check it. jobs_cancel and workflows_cancel stop it.
 
 Give every run a request_key. When a call fails without an answer, repeat it with the same key.
 
-To build or test a project, give run_command its folder. Bring files back with artifacts and changes with \
+To build or test a project, give jobs_run its folder. Bring files back with artifacts and changes with \
 return_patch, and tell the user which files were left out when the work needs them.
 
-To test a project use run_tests, which splits the suite over the machines, and read get_test_results. Give \
+To test a project use jobs_test, which splits the suite over the machines, and read jobs_results. Give \
 runs of the same project the same cache, so that each machine keeps its dependencies.
 
 Revoking a machine cannot be undone: do it only when the user asks for that machine. Never ask for a \

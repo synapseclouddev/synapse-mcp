@@ -15,7 +15,7 @@ pytestmark = pytest.mark.anyio
 
 
 async def test_reads_the_cluster_without_the_join_token(server: MCPServer) -> None:
-    answer = await call(server, "get_cluster")
+    answer = await call(server, "cluster_get")
 
     assert answer["url"] == "http://synapse.test"
     assert (answer["email"], answer["max_nodes"], answer["retention_secs"]) == (
@@ -28,7 +28,7 @@ async def test_reads_the_cluster_without_the_join_token(server: MCPServer) -> No
 
 
 async def test_add_machine_keeps_the_join_token(server: MCPServer, synapse: FakeSynapse) -> None:
-    answer = await call(server, "add_machine")
+    answer = await call(server, "nodes_add")
 
     assert answer["join_token_included"] is False
     assert answer["agent"] == "synapse agent --server http://synapse.test --token <JOIN_TOKEN>"
@@ -44,7 +44,7 @@ async def test_add_machine_gives_the_join_token_when_the_user_allows_it(
     cluster = Cluster("http://127.0.0.1:7878", TOKEN, transport=synapse.transport())
     server = create_server(cluster, Files(root), show_join_token=True)
 
-    answer = await call(server, "add_machine")
+    answer = await call(server, "nodes_add")
 
     assert answer["agent"].endswith(f"--token {JOIN}")
     assert answer["join_token_included"] is True
@@ -59,19 +59,19 @@ def test_only_one_value_shows_the_join_token(value: str, shown: bool) -> None:
 
 
 async def test_drains_and_resumes_a_machine(server: MCPServer, synapse: FakeSynapse) -> None:
-    assert await call(server, "drain_node", key=NODE_KEY) == {"key": NODE_KEY, "drained": True}
+    assert await call(server, "nodes_drain", key=NODE_KEY) == {"key": NODE_KEY, "drained": True}
     assert synapse.drained == {NODE_KEY: True}
 
-    assert await call(server, "resume_node", key=NODE_KEY) == {"key": NODE_KEY, "drained": False}
+    assert await call(server, "nodes_resume", key=NODE_KEY) == {"key": NODE_KEY, "drained": False}
     assert synapse.drained == {NODE_KEY: False}
 
 
 async def test_revokes_a_machine(server: MCPServer, synapse: FakeSynapse) -> None:
-    assert await call(server, "revoke_node", key=NODE_KEY) == {"key": NODE_KEY, "revoked": True}
+    assert await call(server, "nodes_revoke", key=NODE_KEY) == {"key": NODE_KEY, "revoked": True}
     assert synapse.revoked == [NODE_KEY]
 
 
-@pytest.mark.parametrize("tool", ["drain_node", "resume_node", "revoke_node"])
+@pytest.mark.parametrize("tool", ["nodes_drain", "nodes_resume", "nodes_revoke"])
 @pytest.mark.parametrize("key", ["", "0", "desk", "../cluster", "0123456789ab/resume"])
 async def test_a_partial_or_bad_key_reaches_no_machine(
     server: MCPServer, synapse: FakeSynapse, tool: str, key: str
@@ -90,7 +90,7 @@ async def test_the_library_checks_the_key(synapse: FakeSynapse) -> None:
 
 
 async def test_an_unknown_machine_is_refused(server: MCPServer) -> None:
-    assert "404" in await refuse(server, "revoke_node", key="f" * 12)
+    assert "404" in await refuse(server, "nodes_revoke", key="f" * 12)
 
 
 async def test_no_tool_takes_or_returns_a_password(server: MCPServer) -> None:
