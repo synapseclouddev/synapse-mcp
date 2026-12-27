@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.1 — 2026-12-27
+
+### Bug Fixes
+- name the outputs a task has when one is missing (#21) (#22)
+
 ## v0.4.0 — 2026-12-27
 
 ### Breaking Changes
