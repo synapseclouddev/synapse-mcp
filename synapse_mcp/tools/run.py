@@ -20,7 +20,6 @@ from synapse_mcp.tools.common import (
     RUN,
     Artifact,
     Cache,
-    Containers,
     Env,
     Folder,
     Image,
@@ -38,7 +37,7 @@ from synapse_mcp.tools.common import (
 from synapse_mcp.types import SentProject
 
 
-def register(server: MCPServer, cluster: Cluster, files: Files, containers: Containers) -> None:
+def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Run a command", RUN)
     async def jobs_run(
         context: Context,
@@ -57,13 +56,12 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
     ) -> dict[str, Any]:
-        """Run a command in a container, or directly where the user allowed it, on one machine.
+        """Run a shell command, or a command in a container, on one machine.
 
-        It runs once, in a temporary copy of the project or in an empty directory. Returns
+        It runs once, without a sandbox, in a temporary copy of the project or in an empty directory. Returns
         the job at once: follow it with jobs_get. With wait_secs, a job that ended has the end of its log, or
         its errors when it failed. `sent` names the project of the folder and the files left out.
         """
-        image = await containers.choose(cluster, image, shell)
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
@@ -124,10 +122,9 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
     ) -> dict[str, Any]:
         """Run a test suite in parallel, split over the machines, and join the results.
 
-        Each part runs in a container of `image`, in its own copy of the project. Returns the job at once: follow it
+        Each part runs without a sandbox, in its own copy of the project. Returns the job at once: follow it
         with jobs_results, which gives the counts and the failures of all the parts.
         """
-        image = await containers.choose(cluster, image)
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
@@ -213,20 +210,16 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
     ) -> dict[str, Any]:
         """Run commands as stages that depend on each other, on one or more machines.
 
-        Each stage runs in a container of its image, in a new copy of the project or in an empty directory. It gets the
+        Each stage runs without a sandbox, in a new copy of the project or in an empty directory. It gets the
         files of an earlier one with files_from. Returns the workflow at once: follow it with workflows_get.
         Once a stage starts, its job_id gives its tasks and logs.
         """
-        images = [await containers.choose(cluster, stage.image, stage.shell) for stage in stages]
-        placed = [
-            stage.model_copy(update={"image": image}) for stage, image in zip(stages, images, strict=True)
-        ]
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
             sent,
             await cluster.run_workflow(
-                placed,
+                stages,
                 wait_for_node=wait_for_node,
                 project=sent["project"] if sent else project,
                 request_key=request_key,

@@ -97,7 +97,6 @@ def cluster(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]
             "SYNAPSE_URL": url,
             "SYNAPSE_TOKEN": admin,
             "SYNAPSE_MCP_FILES": str(files),
-            "SYNAPSE_MCP_OUTSIDE_CONTAINERS": "1",
             "PATH": env["PATH"],
         }
 
@@ -145,12 +144,9 @@ async def test_the_key_of_an_application(cluster: dict[str, str]) -> None:
         body = {"name": name, "rules": rules}
         answer = httpx2.post(f"{cluster['SYNAPSE_URL']}/v1/applications", json=body, headers=headers)
 
-        env = {**cluster, "SYNAPSE_TOKEN": answer.raise_for_status().json()["key"]}
-        del env["SYNAPSE_MCP_OUTSIDE_CONTAINERS"]
+        return {**cluster, "SYNAPSE_TOKEN": answer.raise_for_status().json()["key"]}
 
-        return env
-
-    async with stdio(key("free", outside_containers=True, max_secs=60)) as client:
+    async with stdio(key("free", max_secs=60)) as client:
         answer = await call(
             client, "jobs_run", command="echo mine", timeout_secs=60, request_key="k", wait_secs=30
         )
@@ -158,7 +154,7 @@ async def test_the_key_of_an_application(cluster: dict[str, str]) -> None:
         jobs = await call(client, "jobs_list")
         details = await call(client, "cluster_get")
 
-    async with stdio(key("strict")) as client:
+    async with stdio(key("strict", containers_only=True)) as client:
         refused = await client.call_tool("jobs_run", {"command": "echo outside"})
         none = await call(client, "jobs_list")
 

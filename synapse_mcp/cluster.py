@@ -144,12 +144,6 @@ class Cluster:
 
         return cast(ClusterDetails, {"url": self.url, **known})
 
-    async def runs_outside_containers(self) -> bool:
-        """Whether the owner made this key for commands without a container. False for the owner."""
-        application = (await self._client.info()).get("application") or {}
-
-        return bool(application.get("rules", {}).get("outside_containers"))
-
     async def add_machine(self, *, show_join_token: bool = False) -> MachineGuide:
         """How to add a machine. The join token is a secret and is left out unless asked for."""
         token = JOIN_PLACEHOLDER

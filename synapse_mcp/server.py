@@ -6,15 +6,13 @@ from synapse_mcp import __version__
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.files import Files
 from synapse_mcp.tools import admin, read, run
-from synapse_mcp.tools.common import Containers
 
 INSTRUCTIONS = """\
 Runs work on the machines of a Synapse cluster, which belong to the user.
 
-Commands run in a container: name an image that has the tools of the project, such as python:3.13 or node:22. \
-Without an image they run only where the user allowed it, with the permissions of the user of each machine and \
-no sandbox. Never ask for that permission to get around a refusal. Show the user the exact command and the \
-machines it may reach before you send it. WebAssembly tasks run in a sandbox without network.
+Commands run without a sandbox, with the permissions of the user of each machine. Show the user the exact \
+command and the machines it may reach before you send it. When the cluster says that commands run only in \
+a container, name an image with the tools of the work. WebAssembly tasks run in a sandbox without network.
 
 Start with nodes_list. A run that is not finished when the tool returns goes on: read it with jobs_get or \
 workflows_get, and never send it again to check it. jobs_cancel and workflows_cancel stop it.
@@ -39,7 +37,6 @@ def create_server(
     files: Files,
     *,
     show_join_token: bool = False,
-    containers: Containers | None = None,
     auth: AuthSettings | None = None,
     token_verifier: TokenVerifier | None = None,
 ) -> MCPServer:
@@ -53,7 +50,7 @@ def create_server(
         token_verifier=token_verifier,
     )
 
-    run.register(server, cluster, files, containers or Containers())
+    run.register(server, cluster, files)
     read.register(server, cluster)
     admin.register(server, cluster, show_join_token)
 

@@ -7,10 +7,10 @@ description: Runs one command, container or WebAssembly module on the machines o
 
 1. Call `nodes_list`. Use machines in state `online` or `busy` that are not `drained`. Commands need `shell: true`, and an `image` needs the label `docker`.
 2. Pick the tool:
-   - `jobs_run` for a command, in a container of `image`.
+   - `jobs_run` for a command, on the machine or in a container with `image`.
    - `jobs_test` for the test suite of a project, in place of `jobs_run`. It splits the suite over the machines, and `jobs_results` gives the counts and the failures.
    - `jobs_wasm` for a `wasm32-wasip1` module that reads `/in` and writes `/out`.
-3. A command runs in a container: choose an `image` that has the tools of the work. When a call without one is refused, name an image and never ask for the permission to run without it. Show the user the exact command and the machines it may reach, and wait for a yes. Say so when the command deletes, publishes or changes something on the machine.
+3. Commands have no sandbox. When the cluster says that they run only in a container, choose an `image` that has the tools of the work. Show the user the exact command and the machines it may reach, and wait for a yes. Say so when the command deletes, publishes or changes something on the machine.
 4. Choose the machine with `placement`: `runs_on: ["linux"]`, or `["node:office-mac"]` for one by name. Reserve `memory_mb` for heavy work.
 5. To build or test a project, give its `folder`, or the `project` of a folder sent before when the server is not on this computer. Ask for reports and binaries with `artifacts`, and for changed code with `return_patch`. Give runs of one project the same `cache`, so the machine keeps its dependencies. Read `sent.left_out`: it names the files that did not travel.
 6. Send it once. Give it a `request_key`, such as `tests-<commit>`, and `wait_secs` when it is short. If `finished` is false, call `jobs_get` with `wait_secs: 30` until it ends. Never send it again to check it. `jobs_cancel` stops it.

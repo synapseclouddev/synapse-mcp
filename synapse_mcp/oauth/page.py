@@ -55,8 +55,8 @@ def sign_in(
     content = f"""
 <h1>Connect {escape(application)} to your Synapse cluster</h1>
 <p>Enter the admin token of your cluster, or the key of an application. Then you go back to <strong>{escape(host)}</strong>.</p>
-<p class="note"><strong>{escape(application)}</strong> will be able to run commands on your machines, read
-results and, with the admin token, manage or remove machines. Continue only if you started this.</p>
+<p class="note"><strong>{escape(application)}</strong> will be able to run commands on your machines without a
+sandbox, read results and, with the admin token, manage or remove machines. Continue only if you started this.</p>
 {local}
 {f'<p class="error" role="alert">{escape(error)}</p>' if error else ""}
 <form method="post" action="/authorize">

@@ -25,8 +25,6 @@ PERSONAL = (
     "SYNAPSE_MCP_FILES",
     "SYNAPSE_MCP_PROJECTS",
     "SYNAPSE_MCP_SHOW_JOIN_TOKEN",
-    "SYNAPSE_MCP_IMAGE",
-    "SYNAPSE_MCP_OUTSIDE_CONTAINERS",
 )
 
 
@@ -37,8 +35,6 @@ class Config:
     files: Path | None = None
     show_join_token: bool = False
     projects: tuple[Path, ...] = ()
-    image: str | None = None
-    outside_containers: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,8 +70,6 @@ def read_config(env: Mapping[str, str], load: Callable[[], Credentials | None] =
         files=_files(env),
         show_join_token=_on(env, "SYNAPSE_MCP_SHOW_JOIN_TOKEN"),
         projects=_projects(env),
-        image=env.get("SYNAPSE_MCP_IMAGE", "").strip() or None,
-        outside_containers=_on(env, "SYNAPSE_MCP_OUTSIDE_CONTAINERS"),
     )
 
 

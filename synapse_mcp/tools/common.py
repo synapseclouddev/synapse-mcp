@@ -1,10 +1,9 @@
-from typing import Annotated, Any, Literal, NamedTuple
+from typing import Annotated, Any, Literal
 
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
-from synapse_mcp.errors import SynapseError
 from synapse_mcp.models import ARTIFACTS, CACHE, PATCH, Artifacts, CacheName, Placement, ProjectId
 
 READ = ToolAnnotations(
@@ -26,9 +25,6 @@ SAVE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
 )
 
-IMAGE = "Container image with the tools of the work, such as python:3.13. Commands run only in a container \
-unless the user allowed otherwise"
-
 JobId = Annotated[str, Field(description="job_id of the job, from the tool that sent it or from jobs_list")]
 WorkflowId = Annotated[str, Field(description="id of the workflow, from workflows_run or workflows_list")]
 OutputName = Annotated[str, Field(description="Name of the file, from the outputs of the task")]
@@ -38,7 +34,13 @@ Cache = Annotated[CacheName | None, Field(description=CACHE)]
 Place = Annotated[
     Placement | None, Field(description="Which machines may take the work, and what it reserves on them")
 ]
-Image = Annotated[str | None, Field(description=IMAGE)]
+Image = Annotated[
+    str | None,
+    Field(
+        description="Container image to run in, on a machine with Docker. Default: the machine itself. "
+        "A key or a machine can accept only commands with an image"
+    ),
+]
 Shell = Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")]
 Env = Annotated[dict[str, str] | None, Field(description="Environment variables of the command")]
 Wait = Annotated[int, Field(ge=0, le=45, description="Seconds to wait for the end before answering")]
@@ -68,27 +70,8 @@ WaitForNode = Annotated[
     bool, Field(description="Queue the work even if no connected machine can run it. Otherwise it is refused")
 ]
 
-NO_IMAGE = "commands run only in a container here: name an image with the tools of the work, such as \
-python:3.13. Only the person who set up this server, or the owner who made its key, can allow others"
-
 ERRORS_SHOWN = 3
 ERROR_BYTES = 4 << 10
-
-
-class Containers(NamedTuple):
-    """Where commands may run. The assistant cannot change it."""
-
-    default: str | None = None
-    outside: bool = False
-
-    async def choose(self, cluster: Cluster, image: str | None, shell: str = "sh") -> str | None:
-        """The image of a command, or nothing when it may run outside a container and names none."""
-        chosen = image or (self.default if shell == "sh" else None)
-
-        if chosen or self.outside or await cluster.runs_outside_containers():
-            return chosen
-
-        raise SynapseError(NO_IMAGE)
 
 
 async def with_errors(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:

@@ -23,7 +23,7 @@ Choose to authenticate **synapse** when the assistant asks. The browser opens th
 
 ## Security
 
-Commands run on your machines in containers, which are **not a sandbox** against a hostile command. Keep the approval of tool calls on, and read each command before you allow it. Only the cluster of the account you connected can be reached.
+Commands run on your machines **without a sandbox**, with the permissions of the user that started Synapse on each. Keep the approval of tool calls on, and read each command before you allow it. Only the cluster of the account you connected can be reached.
 
 ## Privacy and support
 

@@ -77,8 +77,7 @@ class Stage(Placement):
     )
     image: str | None = Field(
         default=None,
-        description="Container image, such as python:3.13. Commands run only in a container unless the user "
-        "allowed otherwise. Needs a machine with Docker",
+        description="Container image. Needs a machine with Docker. A key or a machine can accept only stages with one",
     )
     shell: Literal["sh", "cmd"] = Field(default="sh", description="cmd runs only on Windows machines")
     env: dict[str, str] = Field(default={}, description="Environment variables of the command")

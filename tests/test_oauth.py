@@ -319,7 +319,7 @@ def test_the_token_page_names_who_asks_and_cannot_be_framed(alone: Service) -> N
     assert response.status_code == 200
     assert "Connect Claude to your Synapse cluster" in text
     assert "<strong>claude.ai</strong>" in text
-    assert "run commands on your machines" in text
+    assert "without a\nsandbox" in text
     assert "synapsecloud.dev" not in text
     assert "frame-ancestors 'none'" in policy
     assert "form-action 'self' https://claude.ai;" in policy

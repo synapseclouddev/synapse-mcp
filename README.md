@@ -20,7 +20,7 @@ Ask in plain language, such as "run the tests of this project on my Linux machin
 > In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and continue with your Synapse Cloud account. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
 
 > [!WARNING]
-> Commands run on your machines in containers, which are **not a sandbox** against a hostile command. Where you [allow it](#containers-and-limits), they run with all the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
+> Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
 
 ## Install and sign in
 
@@ -94,7 +94,7 @@ Each name is an object and an action. The tools that send work take the same arg
 
 | Tool | What it does | Marked as |
 |---|---|---|
-| `jobs_run` | Runs a command in a container, or directly where you allowed it, on one machine | Destructive |
+| `jobs_run` | Runs a shell command, or one in a container, on one machine | Destructive |
 | `jobs_test` | Splits a test suite over the machines | Destructive |
 | `jobs_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
 | `jobs_list`, `jobs_get` | Jobs and their tasks | Read only |
@@ -116,14 +116,7 @@ The hosted server has all of them except `tasks_save` and `jobs_save`, because i
 
 The marks are hints: the assistant decides whether to ask you before a call.
 
-## Containers and limits
-
-Commands run in a container. The assistant names the image, or `SYNAPSE_MCP_IMAGE` gives one, and the machine needs Docker. Without an image a command is refused, because outside a container it has all the rights of the user of the machine.
-
-Two people can allow commands without a container, and the assistant is not one of them:
-
-- Whoever configures this server, with `SYNAPSE_MCP_OUTSIDE_CONTAINERS=1`.
-- The owner of the cluster, in the key of an application.
+## Limits for an assistant
 
 A key of an application limits what one assistant can do: the time, CPU and memory of a task, the tasks at once and the CPU time of a day. It reads only its own work, and it cannot manage machines. Create one with the [Synapse CLI](https://github.com/synapseclouddev/synapse/blob/master/docs/cli-reference.md#synapse-key), from server release 0.16, and use it as `SYNAPSE_TOKEN`:
 
@@ -133,7 +126,9 @@ synapse key create --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 my-assista
 
 `cluster_get` shows the limits of the key and its use today. The owner sees what each application ran with `jobs_list` and its `application`.
 
-The hosted server also takes a key where it asks for a token. A sign in through the dashboard never runs commands outside a container.
+The hosted server also takes a key where it asks for a token.
+
+Commands run with or without a container. To allow only containers, create the key with `--containers-only`, or start the agent of a machine with `synapse agent --containers-only`. Both are off by default. A command without an `image` is then refused, and the machine needs Docker.
 
 ## Project folders
 
@@ -204,7 +199,7 @@ uvx synapsecloud-mcp join-token
 - Whoever has it can add a machine of their own, which then receives your commands, variables and input files, and can return false results.
 - It comes from the admin token and cannot be changed alone. Revoking a machine does not stop the token from adding another.
 
-Keeping it out of the tools does not hide it from your machines: `synapse agent` holds it, and a command outside a container can read it.
+Keeping it out of the tools does not hide it from your machines: `synapse agent` holds it, and commands run without a sandbox.
 
 `nodes_revoke` cannot be undone. For maintenance use `nodes_drain`.
 
@@ -284,9 +279,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | Variable | Default | Meaning |
 |---|---|---|
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | Address of the Synapse server for `SYNAPSE_TOKEN`. With a login, it must be empty or the address of the login |
-| `SYNAPSE_TOKEN` | the login | [Key of an application](#containers-and-limits), admin token, or a session token of the owner. Replaces the login |
-| `SYNAPSE_MCP_IMAGE` | none | Container image for the commands that name none |
-| `SYNAPSE_MCP_OUTSIDE_CONTAINERS` | off | `1` lets commands run [without a container](#containers-and-limits) |
+| `SYNAPSE_TOKEN` | the login | [Key of an application](#limits-for-an-assistant), admin token, or a session token of the owner. Replaces the login |
 | `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `nodes_add` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 | `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |

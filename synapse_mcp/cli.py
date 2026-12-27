@@ -11,7 +11,6 @@ from synapse_mcp.http import serve
 from synapse_mcp.oauth import app as oauth
 from synapse_mcp.server import create_server
 from synapse_mcp.store import Store
-from synapse_mcp.tools.common import Containers
 
 
 def main() -> None:
@@ -52,7 +51,6 @@ def main() -> None:
         Cluster(config.url, config.token),
         Files(config.files, config.projects),
         show_join_token=config.show_join_token,
-        containers=Containers(config.image, config.outside_containers),
     )
 
     if http:
