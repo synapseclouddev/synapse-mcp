@@ -121,7 +121,10 @@ async def test_names_of_secrets(path: str, secret: bool) -> None:
 
 async def test_contents_of_secrets() -> None:
     assert secret_content(b"key = 'AKIA" + b"Q" * 16 + b"'") == "an AWS key"
-    assert secret_content(b"syn_admin_" + b"a" * 64) == "a Synapse token"
+
+    for kind in (b"admin", b"join", b"session", b"session_app", b"key"):
+        assert secret_content(b"syn_" + kind + b"_" + b"a" * 64) == "a Synapse token"
+
     assert secret_content(b"AKIAIOSFODNN7EXAMPLE") is None
     assert secret_content(b"-----BEGIN PRIVATE KEY----- starts a key") is None
 
