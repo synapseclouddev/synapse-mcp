@@ -25,6 +25,27 @@ class Node(TypedDict):
     reputation: NotRequired[list[dict[str, Any]]]
 
 
+class ClusterDetails(TypedDict):
+    url: str
+    id: str
+    email: NotRequired[str | None]
+    nodes: int
+    max_nodes: int
+    storage_bytes: int
+    max_storage_bytes: int
+    max_upload_bytes: int
+    retention_secs: int
+
+
+class MachineGuide(TypedDict):
+    server: str
+    reachable_by_other_machines: bool
+    install: str
+    agent: str
+    browser: str
+    join_token_included: bool
+
+
 class Task(TypedDict):
     task_id: int
     status: str

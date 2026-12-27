@@ -13,7 +13,7 @@ from synapse_mcp.store import Store
 
 
 def main() -> None:
-    if sys.argv[1:2] in (["login"], ["logout"]):
+    if sys.argv[1:2] and sys.argv[1] in account.COMMANDS:
         account.run(sys.argv[1:])
 
         return
@@ -21,7 +21,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="synapse-mcp",
         description="MCP server for a Synapse cluster. Sign in with `synapse-mcp login [url]`, "
-        "or set SYNAPSE_URL and SYNAPSE_TOKEN.",
+        "or set SYNAPSE_URL and SYNAPSE_TOKEN. Other commands: logout, password, join-token.",
     )
     parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")
     parser.add_argument("--host", help="address of the http transport, 127.0.0.1 by default")
@@ -41,7 +41,9 @@ def main() -> None:
         print(f"synapse-mcp: {error}", file=sys.stderr)
         sys.exit(2)
 
-    server = create_server(Cluster(config.url, config.token), Files(config.files))
+    server = create_server(
+        Cluster(config.url, config.token), Files(config.files), show_join_token=config.show_join_token
+    )
 
     if http:
         serve(server, http)

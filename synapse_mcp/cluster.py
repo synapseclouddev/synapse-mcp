@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -9,14 +10,23 @@ import anyio
 import httpx2
 
 from synapse_mcp.client import MAX_FILE, Client
-from synapse_mcp.config import DEFAULT_URL, check_token, parse_url, read_login, refuse_join
+from synapse_mcp.config import (
+    DEFAULT_URL,
+    check_token,
+    is_loopback,
+    parse_url,
+    read_login,
+    refuse_join,
+)
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels
 from synapse_mcp.store import Store
 from synapse_mcp.types import (
+    ClusterDetails,
     Job,
     JobPage,
     LogChunk,
+    MachineGuide,
     Node,
     TaskDetail,
     Workflow,
@@ -25,6 +35,10 @@ from synapse_mcp.types import (
 
 POLL_SECS = 1.0
 LOG_BYTES = 16 << 10
+NODE_KEY = r"^[0-9a-f]{12,64}$"
+JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
+INSTALL_AGENT = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli"
+DETAILS = tuple(key for key in ClusterDetails.__annotations__ if key != "url")
 
 
 class Cluster:
@@ -76,6 +90,41 @@ class Cluster:
 
         return cls(url, token, transport=transport)
 
+    @classmethod
+    async def forgot_password(
+        cls,
+        email: str,
+        url: str = DEFAULT_URL,
+        *,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        """Ask for a link to choose a new password. The answer does not say whether the email exists."""
+        client = Client(parse_url(url), None, transport)
+
+        try:
+            await client.forgot_password(email)
+
+        finally:
+            await client.aclose()
+
+    @classmethod
+    async def reset_password(
+        cls,
+        recovery: str,
+        password: str,
+        url: str = DEFAULT_URL,
+        *,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        """Set a new password with the token of a recovery email. Every session ends."""
+        client = Client(parse_url(url), None, transport, secrets=(recovery, password))
+
+        try:
+            await client.reset_password(recovery, password)
+
+        finally:
+            await client.aclose()
+
     def __repr__(self) -> str:
         return f"Cluster(url={self.url!r})"
 
@@ -98,8 +147,55 @@ class Cluster:
         """The limits of the cluster and its join token, which is a secret."""
         return await self._client.info()
 
+    async def change_password(self, current: str, password: str) -> None:
+        """Change the password of the owner. Every session ends, also the one of this object."""
+        self._client.redact(current, password)
+
+        await self._client.change_password(current, password)
+
+    async def details(self) -> ClusterDetails:
+        """The owner, use and limits of the cluster, without the join token."""
+        info = await self._client.info()
+        known = {key: info[key] for key in DETAILS if key in info}
+
+        return cast(ClusterDetails, {"url": self.url, **known})
+
+    async def add_machine(self, *, show_join_token: bool = False) -> MachineGuide:
+        """How to add a machine. The join token is a secret and is left out unless asked for."""
+        token = JOIN_PLACEHOLDER
+
+        if show_join_token:
+            info = await self._client.info()
+            token = str(info.get("join_token") or "")
+
+            if not token:
+                raise SynapseError(f"{self.url} did not give a join token")
+
+        host = httpx2.URL(self.url).host
+
+        return {
+            "server": self.url,
+            "reachable_by_other_machines": not is_loopback(host),
+            "install": INSTALL_AGENT,
+            "agent": f"synapse agent --server {self.url} --token {token}",
+            "browser": f"{self.url}/join",
+            "join_token_included": show_join_token,
+        }
+
     async def nodes(self) -> list[Node]:
         return cast(list[Node], await self._client.nodes())
+
+    async def drain(self, key: str) -> None:
+        """Give a machine no new work. `key` is the one of `nodes`."""
+        await self._client.drain(_node_key(key))
+
+    async def resume(self, key: str) -> None:
+        """Give work to a drained machine again."""
+        await self._client.resume(_node_key(key))
+
+    async def revoke(self, key: str) -> None:
+        """Remove a machine for good. Its key is never admitted again."""
+        await self._client.revoke(_node_key(key))
 
     async def run(
         self,
@@ -267,6 +363,13 @@ class Cluster:
             ) from None
 
         return task_id
+
+
+def _node_key(key: str) -> str:
+    if not re.fullmatch(NODE_KEY, key):
+        raise SynapseError("a node key has 12 or more hexadecimal characters: take it from the list of nodes")
+
+    return key
 
 
 def _job_id() -> str:

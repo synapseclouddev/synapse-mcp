@@ -19,6 +19,7 @@ class Config:
     url: str
     token: str = field(repr=False)
     files: Path | None = None
+    show_join_token: bool = False
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,9 @@ class HttpConfig:
 def read_config(env: Mapping[str, str], load: Callable[[], Credentials | None] = lambda: None) -> Config:
     login = read_login(env, load)
 
-    return Config(url=login.url, token=login.token, files=_files(env))
+    show = env.get("SYNAPSE_MCP_SHOW_JOIN_TOKEN", "").strip() == "1"
+
+    return Config(url=login.url, token=login.token, files=_files(env), show_join_token=show)
 
 
 def read_login(env: Mapping[str, str], load: Callable[[], Credentials | None] = lambda: None) -> Credentials:

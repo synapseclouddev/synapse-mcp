@@ -133,3 +133,108 @@ def test_the_variables_win_over_the_login() -> None:
 def test_the_http_token_is_not_the_stored_one() -> None:
     with pytest.raises(ConfigError):
         read_http_config({"SYNAPSE_MCP_TOKEN": ADMIN}, cluster_token=ADMIN)
+
+
+def secrets(monkeypatch: pytest.MonkeyPatch, *values: str) -> None:
+    given = iter(values)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda: "owner@example.com")
+    monkeypatch.setattr("getpass.getpass", lambda _: next(given))
+
+
+def test_changes_the_password_and_drops_the_ended_session(
+    store: Store, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = Server()
+    store.save(Credentials(LOCAL, SESSION))
+    secrets(monkeypatch, PASSWORD, "another long password", "another long password")
+
+    account.change_password({}, store, transport=server.transport())
+
+    assert str(server.requests[0].url) == f"{LOCAL}/v1/password"
+    assert json.loads(server.requests[0].content) == {
+        "current": PASSWORD,
+        "password": "another long password",
+    }
+    assert store.load() is None
+
+    shown = "".join(capsys.readouterr())
+
+    assert not any(secret in shown for secret in (PASSWORD, "another long password", SESSION))
+
+
+def test_an_admin_login_survives_a_password_change(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    store.save(Credentials(LOCAL, ADMIN))
+    secrets(monkeypatch, PASSWORD, "another long password", "another long password")
+
+    account.change_password({}, store, transport=Server().transport())
+
+    assert store.load() == Credentials(LOCAL, ADMIN)
+
+
+@pytest.mark.parametrize("values", [("short", "short"), ("a long password", "another password")])
+def test_a_bad_new_password_is_not_sent(
+    store: Store, monkeypatch: pytest.MonkeyPatch, values: tuple[str, str]
+) -> None:
+    server = Server()
+    store.save(Credentials(LOCAL, SESSION))
+    secrets(monkeypatch, PASSWORD, *values)
+
+    with pytest.raises(ConfigError):
+        account.change_password({}, store, transport=server.transport())
+
+    assert server.requests == []
+
+
+def test_asks_for_a_recovery_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = Server()
+    secrets(monkeypatch)
+
+    account.forgot_password(LOCAL, transport=server.transport())
+
+    assert json.loads(server.requests[0].content) == {"email": "owner@example.com"}
+    assert "authorization" not in server.requests[0].headers
+
+
+def test_resets_with_the_token_of_the_link(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = Server()
+    secrets(monkeypatch, "https://cloud.example.com/reset#recovery", PASSWORD, PASSWORD)
+
+    account.reset_password(LOCAL, transport=server.transport())
+
+    assert str(server.requests[0].url) == f"{LOCAL}/v1/password/reset"
+    assert json.loads(server.requests[0].content) == {"token": "recovery", "password": PASSWORD}
+    assert PASSWORD not in "".join(capsys.readouterr())
+
+
+def test_shows_the_join_token_only_on_a_terminal(
+    store: Store, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"join_token": "syn_join_shown"})
+
+    store.save(Credentials(LOCAL, ADMIN))
+    secrets(monkeypatch)
+
+    with pytest.raises(ConfigError):
+        account.join_token({}, store, transport=httpx2.MockTransport(answer))
+
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    account.join_token({}, store, transport=httpx2.MockTransport(answer))
+
+    assert capsys.readouterr().out == "syn_join_shown\n"
+
+
+@pytest.mark.parametrize("command", ["password change", "password forgot", "password reset", "join-token"])
+def test_secrets_need_a_terminal(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+
+    with pytest.raises(SystemExit) as error:
+        account.run(command.split(), {"HOME": str(tmp_path)})
+
+    assert error.value.code == 2
+    assert "terminal" in capsys.readouterr().err

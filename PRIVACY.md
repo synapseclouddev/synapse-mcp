@@ -8,8 +8,8 @@ This policy covers synapse-mcp, the library and MCP server published as `synapse
 
 ## What it sends
 
-- To the Synapse server you use, by default `https://server.synapsecloud.dev`: your token, your email and password when you sign in, and the commands, variables, modules and input files of the work you ask for. Whoever operates that server can read them.
-- To your assistant: what the tools return, such as names of machines, logs and results. The provider of the assistant handles it under its own policy.
+- To the Synapse server you use, by default `https://server.synapsecloud.dev`: your token, your email and password when you sign in or change or recover the password, and the commands, variables, modules and input files of the work you ask for. Whoever operates that server can read them.
+- To your assistant: what the tools return, such as names of machines, the email of the owner of the cluster, logs and results, and the join token only when you set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1`. The provider of the assistant handles it under its own policy.
 
 The package sends no telemetry and no analytics, and sends nothing to anyone else.
 

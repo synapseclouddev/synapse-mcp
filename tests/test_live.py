@@ -14,6 +14,9 @@ import httpx2
 import pytest
 from mcp import Client, StdioServerParameters
 
+from synapse_mcp.cluster import Cluster
+from synapse_mcp.errors import ServerError
+
 BINARY = os.environ.get("SYNAPSE_TEST_BINARY", "")
 MODULE = os.environ.get("SYNAPSE_TEST_MODULE", "")
 
@@ -214,3 +217,45 @@ class Bearer(httpx2.Auth):
         request.headers["Authorization"] = f"Bearer {self._token}"
 
         yield request
+
+
+async def test_password_change_on_a_real_server(cluster: dict[str, str]) -> None:
+    url = cluster["SYNAPSE_URL"]
+    admin = "syn_admin_" + os.urandom(32).hex()
+    owner = {"email": "other@example.com", "password": os.urandom(16).hex()}
+    changed = os.urandom(16).hex()
+
+    httpx2.post(
+        f"{url}/v1/cluster", json=owner, headers={"Authorization": f"Bearer {admin}"}
+    ).raise_for_status()
+
+    async with await Cluster.login(owner["email"], owner["password"], url) as session:
+        await session.change_password(owner["password"], changed)
+
+        with pytest.raises(ServerError):
+            await session.details()
+
+    with pytest.raises(ServerError):
+        await Cluster.login(owner["email"], owner["password"], url)
+
+    async with await Cluster.login(owner["email"], changed, url) as session:
+        assert (await session.details())["email"] == owner["email"]
+
+
+async def test_machine_tools_over_stdio(cluster: dict[str, str]) -> None:
+    async with stdio(cluster) as client:
+        info = await call(client, "get_cluster")
+        guide = await call(client, "add_machine")
+        key = (await call(client, "list_nodes"))["nodes"][0]["key"]
+
+        await call(client, "drain_node", key=key)
+        drained = (await call(client, "list_nodes"))["nodes"][0]["drained"]
+        await call(client, "resume_node", key=key)
+        resumed = (await call(client, "list_nodes"))["nodes"][0]["drained"]
+
+        await call(client, "revoke_node", key=key)
+        left = (await call(client, "list_nodes"))["nodes"]
+
+    assert info["nodes"] == 1
+    assert "syn_join_" not in json.dumps([info, guide])
+    assert (drained, resumed, left) == (True, False, [])

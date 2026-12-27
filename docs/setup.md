@@ -18,7 +18,9 @@ The files of this guide then hold no token and no address. To create a cluster f
 - They run the published package `synapsecloud-mcp`. To use a clone, replace the arguments with `--from`, its absolute path and `synapse-mcp`.
 - A login is read when the server starts. After a new login, restart the assistant.
 - To let the assistant read inputs and save results, add an `env` object to the server with `SYNAPSE_MCP_FILES` set to the absolute path of a directory. Create an empty one for this. Do not use your home, a project or a directory that holds keys or settings: tools can send any file in it to the cluster and add new ones.
-- Leave approvals on for the tools that run commands.
+- Leave approvals on for the tools that run commands or revoke machines.
+- Change or recover the password in a terminal: `uvx synapsecloud-mcp password change`, `forgot` or `reset`.
+- To add a machine, ask the assistant for the commands and run `uvx synapsecloud-mcp join-token` for the secret. Read [the risk](../README.md#account-and-machines) before you let a tool return it.
 
 Where there is no login, such as in a container, set the variables in the environment of the server. They replace the login:
 
@@ -139,6 +141,8 @@ cp -R skills/* ~/.agents/skills/
 | `the session ended` | Sign in again and restart the assistant |
 | `SYNAPSE_TOKEN holds a placeholder` | The assistant does not replace variables in this file. Check the format of its guide |
 | `SYNAPSE_TOKEN is a join token` | Use the admin token, `syn_admin_...` |
+| `handles secrets: run it in a terminal` | Run the `password` and `join-token` commands yourself, not through the assistant |
+| `this server sends no email` | Run `synapse reset-password` on the machine of the server |
 | `server answered 401` | The token is wrong, or its session ended |
 | `this server has no cluster with this token` | Create the cluster with `synapse token --server` and the same address, or point `SYNAPSE_URL` to the server that has it |
 | `cannot reach` | Check `SYNAPSE_URL` and that the server is running |

@@ -6,6 +6,19 @@ import httpx2
 TOKEN = "syn_admin_" + "a" * 64
 SESSION = "syn_session_" + "b" * 64
 LOG = "hello\n"
+NODE_KEY = "0123456789ab"
+JOIN = "syn_join_" + "c" * 64
+CLUSTER = {
+    "id": "abc",
+    "email": "owner@example.com",
+    "join_token": JOIN,
+    "nodes": 1,
+    "max_nodes": 50,
+    "storage_bytes": 0,
+    "max_storage_bytes": 1024,
+    "max_upload_bytes": 64,
+    "retention_secs": 86400,
+}
 
 
 class FakeSynapse:
@@ -20,6 +33,9 @@ class FakeSynapse:
         self.outputs: dict[str, bytes] = {"out.txt": b"done", "out.bin": b"\xff\x00"}
         self.status = "done"
         self.failures: list[httpx2.Response | Exception] = []
+        self.drained: dict[str, bool] = {}
+        self.revoked: list[str] = []
+        self.passwords: list[dict[str, str]] = []
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.answer)
@@ -38,6 +54,14 @@ class FakeSynapse:
         if request.url.path == "/v1/sessions":
             return httpx2.Response(200, json={"token": SESSION, "expires_secs": 604800})
 
+        if request.url.path == "/v1/password/forgot":
+            return httpx2.Response(202)
+
+        if request.url.path == "/v1/password/reset":
+            self.passwords.append(json.loads(request.content))
+
+            return httpx2.Response(200)
+
         if request.headers.get("authorization") not in (f"Bearer {TOKEN}", f"Bearer {SESSION}"):
             return httpx2.Response(401, text="unauthorized")
 
@@ -45,7 +69,22 @@ class FakeSynapse:
 
         match request.method, parts:
             case "GET", ["cluster"]:
-                return httpx2.Response(200, json={"id": "abc", "nodes": 1})
+                return httpx2.Response(200, json=CLUSTER)
+
+            case "POST", ["password"]:
+                self.passwords.append(json.loads(request.content))
+
+                return httpx2.Response(200)
+
+            case "POST", ["nodes", key, "drain" | "resume" as action] if key == NODE_KEY:
+                self.drained[key] = action == "drain"
+
+                return httpx2.Response(200)
+
+            case "POST", ["nodes", key, "revoke"] if key == NODE_KEY:
+                self.revoked.append(key)
+
+                return httpx2.Response(200)
 
             case "POST", ["sessions", "end"]:
                 return httpx2.Response(200)
