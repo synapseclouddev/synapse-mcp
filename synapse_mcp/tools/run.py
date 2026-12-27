@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal
 
 import anyio
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from synapse_mcp.client import MAX_FILE
@@ -23,13 +24,14 @@ from synapse_mcp.models import (
     Stage,
 )
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import CANCEL, RUN, Folder, Project, Timeout, Wait, WaitForNode
+from synapse_mcp.tools.common import CANCEL, RUN, Folder, Project, RequestKey, Timeout, Wait, WaitForNode
 from synapse_mcp.types import SentProject
 
 
 def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Run a command", RUN)
     async def run_command(
+        context: Context,
         command: Command,
         placement: Placement | None = None,
         image: Annotated[str | None, Field(description="Container image to run the command in")] = None,
@@ -41,13 +43,15 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         return_patch: Annotated[bool, Field(description=PATCH)] = False,
         timeout_secs: Timeout = 3600,
         wait_for_node: WaitForNode = False,
-        wait_secs: Wait = 20,
+        request_key: RequestKey = None,
+        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Run a shell command, or a command in a container, on one machine of the cluster.
 
         It runs once, without a sandbox, in a temporary copy of the project folder or in an empty directory.
-        Returns the job and, when it finished in time, the end of its log. The files it brings back are in
-        the outputs of its task. When a folder is sent, `sent` names its project and the files left out.
+        Returns the job at once: follow it with get_job. For a short command give wait_secs, and the answer
+        has the end of the log, or its errors when it failed. The files it brings back are in the outputs of
+        its task. When a folder is sent, `sent` names its project and the files left out.
         """
         sent = await send_folder(cluster, files, folder, project)
 
@@ -64,12 +68,15 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 project=sent["project"] if sent else project,
                 artifacts=artifacts or (),
                 return_patch=return_patch,
+                request_key=request_key,
                 wait=wait_secs,
+                progress=context.report_progress,
             ),
         )
 
     @tool(server, "Run a WebAssembly module", RUN)
     async def run_wasm(
+        context: Context,
         module: Annotated[
             Module, Field(description="A wasm32-wasip1 module: give one of base64, path or sha")
         ],
@@ -84,7 +91,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
             bool, Field(description="Run each task on two machines and compare the results")
         ] = False,
         wait_for_node: WaitForNode = False,
-        wait_secs: Wait = 20,
+        request_key: RequestKey = None,
+        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Run a WebAssembly module on input files, in a sandbox without network.
 
@@ -109,16 +117,20 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 timeout_secs=timeout_secs,
                 validate=validate_results,
                 wait_for_node=wait_for_node,
+                request_key=request_key,
                 wait=wait_secs,
+                progress=context.report_progress,
             )
         )
 
     @tool(server, "Run a workflow", RUN)
     async def run_workflow(
+        context: Context,
         stages: Annotated[list[Stage], Field(min_length=1)],
         folder: Folder = None,
         project: Project = None,
         wait_for_node: WaitForNode = False,
+        request_key: RequestKey = None,
         wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Run shell or container commands as stages that depend on each other.
@@ -135,7 +147,9 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 stages,
                 wait_for_node=wait_for_node,
                 project=sent["project"] if sent else project,
+                request_key=request_key,
                 wait=wait_secs,
+                progress=context.report_progress,
             ),
         )
 

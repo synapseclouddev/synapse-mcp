@@ -16,6 +16,8 @@ command and the machines it may reach before you send it. WebAssembly tasks run 
 Start with list_nodes. A run that is not finished when the tool returns goes on: read it with get_job or \
 get_workflow, and never send it again to check it. cancel_job and cancel_workflow stop it.
 
+Give every run a request_key. When a call fails without an answer, repeat it with the same key.
+
 To build or test a project, give run_command its folder. Bring files back with artifacts and changes with \
 return_patch, and tell the user which files were left out when the work needs them.
 

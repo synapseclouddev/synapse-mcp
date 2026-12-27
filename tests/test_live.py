@@ -177,6 +177,14 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
         )
         saved = await call(client, "save_job_outputs", job_id=answer["job_id"], folder="saved")
         again = await call(client, "run_command", command="true", folder="project", wait_secs=40)
+        keyed = {"command": "echo ok; echo 'error: broken'; exit 1", "request_key": "live"}
+        first = await call(client, "run_command", **keyed, wait_secs=40)
+        repeated = await call(client, "run_command", **keyed)
+        errors = (await call(client, "get_job", job_id=first["job_id"]))["errors"]
+        rest = await call(
+            client, "get_task_log", job_id=first["job_id"], task_id=first["tasks"][0]["task_id"], start=3
+        )
+
         long = await call(client, "run_command", command="sleep 300", wait_secs=0)
         cancelled = await call(client, "cancel_job", job_id=long["job_id"])
 
@@ -187,6 +195,9 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
     assert (folder.parent / "saved/dist/a.txt").read_text() == "new\n"
     assert (again["done"], again["sent"]["files_sent"]) == (1, 0)
     assert (cancelled["finished"], cancelled["failed"]) == (True, 1)
+    assert (repeated["repeated"], repeated["total"], repeated["job_id"]) == (True, 1, first["job_id"])
+    assert "error: broken" in errors[0]["text"]
+    assert (rest["text"], rest["end"]) == ("error: broken\n", rest["total"])
 
     patch = str(folder.parent / "saved/changes.patch")
     subprocess.run(["git", "apply", patch], cwd=folder, check=True, env={"PATH": cluster["PATH"]})  # noqa: S607

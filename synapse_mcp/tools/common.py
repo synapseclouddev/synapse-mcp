@@ -1,8 +1,9 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
+from synapse_mcp.cluster import Cluster
 from synapse_mcp.models import ProjectId
 
 READ = ToolAnnotations(
@@ -25,6 +26,15 @@ SAVE = ToolAnnotations(
 )
 
 Wait = Annotated[int, Field(ge=0, le=45, description="Seconds to wait for the end before answering")]
+RequestKey = Annotated[
+    str | None,
+    Field(
+        min_length=1,
+        max_length=200,
+        description="A name you choose for this work. After an error, the same call with the same key finds the "
+        "first run and never runs it twice. To run it again on purpose, use a new key",
+    ),
+]
 Timeout = Annotated[int, Field(ge=1, description="The task is killed after this time")]
 TaskId = Annotated[int, Field(ge=0)]
 Folder = Annotated[
@@ -41,3 +51,22 @@ Project = Annotated[
 WaitForNode = Annotated[
     bool, Field(description="Queue the work even if no connected machine can run it. Otherwise it is refused")
 ]
+
+ERRORS_SHOWN = 3
+ERROR_BYTES = 4 << 10
+
+
+async def with_errors(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
+    """Adds the errors of the first tasks that failed, so that nobody has to read whole logs."""
+    if not job["finished"] or "log" in job:
+        return job
+
+    failed = [task for task in job["tasks"] if task["status"] == "failed" and task.get("log")]
+
+    errors = [
+        {"task_id": task["task_id"], "text": chunk["text"]}
+        for task in failed[:ERRORS_SHOWN]
+        if (chunk := await cluster.log(job["job_id"], task["task_id"], max_bytes=ERROR_BYTES, errors=True))
+    ]
+
+    return {**job, "errors": errors} if errors else job

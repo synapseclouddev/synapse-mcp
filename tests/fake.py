@@ -111,7 +111,17 @@ class FakeSynapse:
                 return httpx2.Response(200, json={"sha": "b" * 64})
 
             case "POST", ["tasks"]:
-                self.tasks.append(json.loads(request.content))
+                task = json.loads(request.content)
+                key = task.get("request_key")
+
+                for number, kept in enumerate(self.tasks, 1):
+                    if key and kept.get("request_key") == key:
+                        if kept != task:
+                            return httpx2.Response(409, text="this request key was used for something else")
+
+                        return httpx2.Response(200, json={"task_id": number, "repeated": True})
+
+                self.tasks.append(task)
 
                 return httpx2.Response(200, json={"task_id": len(self.tasks)})
 
@@ -119,6 +129,9 @@ class FakeSynapse:
                 self.inputs[int(task), name] = request.content
 
                 return httpx2.Response(200)
+
+            case "POST", ["tasks", task, "ready"] if int(task) in self.ready:
+                return httpx2.Response(409, text="the task was already sent")
 
             case "POST", ["tasks", task, "ready"]:
                 self.ready.append(int(task))
@@ -143,7 +156,7 @@ class FakeSynapse:
                 return httpx2.Response(200, json=self.job(job))
 
             case "GET", ["history", _, "tasks", _, "log"]:
-                return httpx2.Response(200, json={"start": 0, "end": 6, "first": 0, "text": LOG})
+                return httpx2.Response(200, json={"start": 0, "end": 6, "first": 0, "total": 6, "text": LOG})
 
             case "GET", ["history"]:
                 return httpx2.Response(200, json={"items": [], "query": dict(request.url.params)})
@@ -182,7 +195,7 @@ class FakeSynapse:
 
     def job(self, job_id: str) -> dict[str, Any]:
         tasks = [
-            {"task_id": number, "status": self.status, "outputs": list(self.outputs)}
+            {"task_id": number, "status": self.status, "outputs": list(self.outputs), "log": True}
             for number, task in enumerate(self.tasks, 1)
             if task["job_id"] == job_id
         ]

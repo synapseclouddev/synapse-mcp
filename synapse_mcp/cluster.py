@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import time
@@ -5,7 +6,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal, Self, cast
+from typing import Any, Literal, NamedTuple, Self, TypeVar, cast
 
 import anyio
 import httpx2
@@ -38,12 +39,26 @@ from synapse_mcp.types import (
 
 POLL_SECS = 1.0
 LOG_BYTES = 16 << 10
+END_BYTES = 4 << 10
+ERROR_BYTES = 8 << 10
+LOG_WAIT = 25
 LEFT_OUT_SHOWN = 50
+CONFLICT = 409
 OUTPUTS_SHOWN = 50
 NODE_KEY = r"^[0-9a-f]{12,64}$"
 JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
 INSTALL_AGENT = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli"
+Work = TypeVar("Work", Job, Workflow)
+Progress = Callable[[float, float, str], Awaitable[None]]
+
 DETAILS = tuple(key for key in ClusterDetails.__annotations__ if key != "url")
+
+
+class State(NamedTuple):
+    finished: bool
+    ended: int
+    total: int
+    message: str
 
 
 class Cluster:
@@ -215,12 +230,18 @@ class Cluster:
         project: str | None = None,
         artifacts: Sequence[str] = (),
         return_patch: bool = False,
+        request_key: str | None = None,
         wait: float = 0,
+        progress: Progress | None = None,
     ) -> Job:
-        """Run a command on one machine, without a sandbox. A finished job carries the end of its log.
+        """Run a command on one machine, without a sandbox.
+
+        A finished job carries the end of its log, or its errors when it failed.
 
         It starts in the folder of `project`, or in an empty one. The files that match `artifacts` and, with
         `return_patch`, a `changes.patch` become outputs of the task, also when the command fails.
+
+        With a `request_key`, the same call again finds the first job in place of running it twice.
         """
         if not command.strip():
             raise SynapseError("the command is empty")
@@ -231,7 +252,7 @@ class Cluster:
             **command_fields(command, image, shell, dict(env or {})),
             **file_fields(project, artifacts, return_patch),
             "runs_on": command_labels(placement.runs_on, image, shell),
-            "job_id": _job_id(),
+            **_named(request_key),
             "module_sha": "",
             "args": [],
             "input_names": [],
@@ -239,13 +260,15 @@ class Cluster:
             "wait_for_node": wait_for_node,
         }
 
-        task_id = await self._send(task, {})
-        job = await self.job(str(task["job_id"]), wait=wait)
+        task_id, repeated = await self._send(task, {})
+        job = await self.job(str(task["job_id"]), wait=wait, progress=progress)
 
         if job["finished"]:
-            job["log"] = await self.log(job["job_id"], task_id)
+            failed = bool(job["failed"])
+            size = ERROR_BYTES if failed else END_BYTES
+            job["log"] = await self.log(job["job_id"], task_id, max_bytes=size, errors=failed)
 
-        return job
+        return _repeated(job, repeated)
 
     async def upload_module(self, module: bytes) -> str:
         """Send a WebAssembly module and return the hash that `submit` takes."""
@@ -262,7 +285,9 @@ class Cluster:
         timeout_secs: int = 300,
         validate: bool = False,
         wait_for_node: bool = False,
+        request_key: str | None = None,
         wait: float = 0,
+        progress: Progress | None = None,
     ) -> Job:
         """Run a WebAssembly module, in a sandbox without network, on input files.
 
@@ -274,12 +299,14 @@ class Cluster:
         size = batch_size or max(len(names), 1)
         batches = [names[start : start + size] for start in range(0, len(names), size)] or [[]]
         placement = placement or Placement()
-        job_id = _job_id()
+        common = {"job_id": _named(request_key)["job_id"]}
+        repeated = False
 
-        for batch in batches:
+        for number, batch in enumerate(batches):
             task = {
                 **placement.fields(),
-                "job_id": job_id,
+                **common,
+                **({"request_key": f"{request_key}/{number}"} if request_key else {}),
                 "module_sha": sha,
                 "args": ["task", *args],
                 "input_names": batch,
@@ -292,15 +319,15 @@ class Cluster:
                 "wait_for_node": wait_for_node,
             }
 
-            await self._send(task, {name: files[name] for name in batch})
+            _, repeated = await self._send(task, {name: files[name] for name in batch})
 
-        job = await self.job(job_id, wait=wait)
+        job = await self.job(str(common["job_id"]), wait=wait, progress=progress)
         job["module_sha"] = sha
 
-        return job
+        return _repeated(job, repeated)
 
-    async def job(self, job_id: str, *, wait: float = 0) -> Job:
-        job = await _wait(lambda: self._client.job(job_id), _job_finished, wait)
+    async def job(self, job_id: str, *, wait: float = 0, progress: Progress | None = None) -> Job:
+        job = await _wait(lambda: self._client.job(job_id), _job_state, wait, progress)
 
         if not job["total"]:
             raise SynapseError(f"no such job: {job_id}")
@@ -325,10 +352,39 @@ class Cluster:
         return cast(TaskDetail, await self._client.task(task_id))
 
     async def log(
-        self, job_id: str, task_id: int, *, max_bytes: int = LOG_BYTES, before: int | None = None
+        self,
+        job_id: str,
+        task_id: int,
+        *,
+        max_bytes: int = LOG_BYTES,
+        before: int | None = None,
+        start: int | None = None,
+        errors: bool = False,
+        wait: int = 0,
     ) -> LogChunk:
-        """The last lines of the output of a command, also while it runs."""
-        return cast(LogChunk, await self._client.task_log(job_id, task_id, max_bytes, before))
+        """The last lines of the output of a command, also while it runs.
+
+        `start` reads forward from a position: pass the `end` of the last answer to get only what is new, and
+        `wait`, up to 25 seconds, to hold for it. `errors` returns only the lines around errors.
+        """
+        if errors and (before is not None or start is not None):
+            raise SynapseError("the errors come from the whole log: leave the position out")
+
+        if before is not None and start is not None:
+            raise SynapseError("give before or start, not both")
+
+        params: dict[str, str | int] = {"bytes": max_bytes}
+
+        if before is not None:
+            params["before"] = before
+
+        if start is not None:
+            params |= {"from": start, "wait": min(wait, LOG_WAIT)}
+
+        if errors:
+            params["errors"] = "true"
+
+        return cast(LogChunk, await self._client.task_log(job_id, task_id, params))
 
     async def cancel(self, job_id: str) -> Job:
         """Stop a job of `run` or `submit`: kill what runs and start nothing else."""
@@ -357,18 +413,23 @@ class Cluster:
         *,
         wait_for_node: bool = False,
         project: str | None = None,
+        request_key: str | None = None,
         wait: float = 0,
+        progress: Progress | None = None,
     ) -> Workflow:
         """Run commands as stages that depend on each other. Each one starts in a new copy of `project`."""
         checked = [Stage.model_validate(stage) for stage in stages]
         common = {"wait_for_node": wait_for_node, **file_fields(project, (), False)}
         payload = [{**stage.payload(), **common} for stage in checked]
-        workflow_id = await self._client.create_workflow(payload)
+        body = {"stages": payload, **({"request_key": request_key} if request_key else {})}
+        workflow_id, repeated = await self._client.create_workflow(body)
 
-        return await self.workflow(workflow_id, wait=wait)
+        return _repeated(await self.workflow(workflow_id, wait=wait, progress=progress), repeated)
 
-    async def workflow(self, workflow_id: str, *, wait: float = 0) -> Workflow:
-        workflow = await _wait(lambda: self._client.workflow(workflow_id), _workflow_finished, wait)
+    async def workflow(
+        self, workflow_id: str, *, wait: float = 0, progress: Progress | None = None
+    ) -> Workflow:
+        workflow = await _wait(lambda: self._client.workflow(workflow_id), _workflow_state, wait, progress)
 
         return cast(Workflow, {**workflow, "finished": _workflow_finished(workflow)})
 
@@ -381,8 +442,8 @@ class Cluster:
 
         return await self.workflow(workflow_id)
 
-    async def _send(self, task: dict[str, Any], files: dict[str, bytes]) -> int:
-        task_id = await self._client.create_task(task)
+    async def _send(self, task: dict[str, Any], files: dict[str, bytes]) -> tuple[int, bool]:
+        task_id, repeated = await self._client.create_task(task)
 
         try:
             for name, content in files.items():
@@ -391,11 +452,14 @@ class Cluster:
             await self._client.start_task(task_id)
 
         except SynapseError as error:
+            if repeated and isinstance(error, ServerError) and error.status == CONFLICT:
+                return task_id, True
+
             raise SynapseError(
                 f"task {task_id} of job {task['job_id']} may not have started: {error}"
             ) from None
 
-        return task_id
+        return task_id, repeated
 
 
 def _pack(folder: Folder, files: Sequence[ProjectFile]) -> bytes:
@@ -409,8 +473,21 @@ def _node_key(key: str) -> str:
     return key
 
 
-def _job_id() -> str:
-    return f"mcp-{uuid.uuid4().hex}"
+def _named(request_key: str | None) -> dict[str, str]:
+    """The id of a new job. The same request key gives the same id."""
+    if request_key is None:
+        return {"job_id": f"mcp-{uuid.uuid4().hex}"}
+
+    if not request_key:
+        raise SynapseError("the request key is empty")
+
+    digest = hashlib.sha256(request_key.encode()).hexdigest()
+
+    return {"job_id": f"mcp-{digest[:32]}", "request_key": request_key}
+
+
+def _repeated(work: Work, repeated: bool) -> Work:
+    return cast(Work, {**work, "repeated": True}) if repeated else work
 
 
 def _job_finished(job: Mapping[str, Any]) -> bool:
@@ -421,16 +498,37 @@ def _workflow_finished(workflow: Mapping[str, Any]) -> bool:
     return bool(workflow["status"] != "running")
 
 
+def _job_state(job: Mapping[str, Any]) -> State:
+    ended = job["done"] + job["failed"]
+    message = f"{job['running']} running, {job['failed']} failed"
+
+    return State(_job_finished(job), ended, job["total"], message)
+
+
+def _workflow_state(workflow: Mapping[str, Any]) -> State:
+    states = [stage.get("state") for stage in workflow["stages"]]
+    running = [stage["name"] for stage in workflow["stages"] if stage.get("state") == "running"]
+    ended = sum(state not in (None, "waiting", "queued", "running") for state in states)
+
+    return State(_workflow_finished(workflow), ended, len(states), f"running: {', '.join(running) or 'none'}")
+
+
 async def _wait(
     read: Callable[[], Awaitable[dict[str, Any]]],
-    finished: Callable[[dict[str, Any]], bool],
+    state: Callable[[dict[str, Any]], State],
     wait: float,
+    progress: Progress | None,
 ) -> dict[str, Any]:
     deadline = time.monotonic() + wait
     value = await read()
+    now = state(value)
 
-    while not finished(value) and time.monotonic() < deadline:
+    while not now.finished and time.monotonic() < deadline:
+        if progress:
+            await progress(now.ended, now.total, now.message)
+
         await anyio.sleep(POLL_SECS)
         value = await read()
+        now = state(value)
 
     return value
