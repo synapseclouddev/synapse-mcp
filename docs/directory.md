@@ -23,7 +23,7 @@ Two listings, submitted by hand at [claude.ai/directory/manage](https://claude.a
 | Documentation URL | `https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web` |
 | Privacy policy URL | `https://app.synapsecloud.dev/privacy` |
 | Support contact | `support@actionplatform.io` |
-| Icon | [`plugin/.claude-plugin/icon.png`](../plugin/.claude-plugin/icon.png), 1024 by 1024 |
+| Icon | [`plugin/icon.png`](../plugin/icon.png), 1024 by 1024 |
 | Slug | `synapse-cloud`. It cannot change after it is published |
 | Allowed link URIs | None |
 | Screenshots | None: it has no interactive views |
