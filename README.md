@@ -16,8 +16,8 @@ Ask in plain language, such as "run the tests on my Linux machine". The assistan
 - **Parallel and distributed jobs:** shell commands, containers, WebAssembly batches and workflows with shards.
 - **For assistants and for code:** 18 MCP tools and an asynchronous, typed Python client.
 
-> [!NOTE]
-> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `uvx synapsecloud-mcp login <address>`, or `SYNAPSE_URL`.
+> [!TIP]
+> In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and sign in. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
 
 > [!WARNING]
 > Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
@@ -73,6 +73,7 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 
 | Assistant | Guide | File |
 |---|---|---|
+| Claude on the web, Desktop and mobile | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web) | none |
 | Claude Code | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-code) | [`claude-code.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/claude-code.json) |
 | Claude Desktop | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-desktop) | [`claude-desktop.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/claude-desktop.json) |
 | OpenAI Codex CLI | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#openai-codex-cli) | [`codex.toml`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/codex.toml) |
@@ -100,6 +101,8 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `get_task_log` | Log of a command, also while it runs | Read only |
 | `get_task_output` | A result as text or base64, up to 1 MiB | Read only |
 | `list_workflows`, `get_workflow` | Workflows and their stages | Read only |
+
+The hosted server has all of them except `save_task_output`, because it has no directory of yours.
 
 The marks are hints: the assistant decides whether to ask you before a call.
 
@@ -197,6 +200,12 @@ The [Python SDK of Synapse](https://github.com/synapseclouddev/synapse/tree/mast
 
 [`skills/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills) teaches an assistant to [run a job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-job/SKILL.md), [run a workflow](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-workflow/SKILL.md) and [diagnose a failed job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-diagnose-job/SKILL.md). See [how to install them](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#skills).
 
+The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/plugin), has these skills and the hosted server:
+
+```
+/plugin install synapsecloud --marketplace synapseclouddev/synapse-mcp
+```
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -228,6 +237,28 @@ The endpoint is `http://127.0.0.1:8765/mcp`. Requests are limited to 4 MiB: put 
 Every request needs `Authorization: Bearer $SYNAPSE_MCP_TOKEN`, and the server does not start without that variable. The stdio transport needs none.
 
 It has no TLS. To reach it from another machine, put a reverse proxy with TLS in front, leave the bind on `127.0.0.1` and set `SYNAPSE_MCP_ALLOWED_HOSTS` to the public name.
+
+## Hosted server with OAuth
+
+`https://mcp.synapsecloud.dev/mcp` runs this transport. Each person signs in with the account of their cluster and reaches only that cluster:
+
+```bash
+SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com uvx synapsecloud-mcp --transport oauth
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SYNAPSE_MCP_PUBLIC_URL` | required | Public `https` address, without a path. The endpoint is this address and `/mcp` |
+| `SYNAPSE_URL` | `https://server.synapsecloud.dev` | The Synapse server where people have their clusters |
+| `SYNAPSE_MCP_CLIENTS` | Claude and Claude Code | Client ID Metadata Documents of the applications that may ask for access, separated by commas |
+| `SYNAPSE_MCP_HOST`, `SYNAPSE_MCP_PORT` | `127.0.0.1`, `8765` | Address to bind |
+
+- It is an OAuth 2.1 server: authorization code with PKCE `S256`, exact redirect addresses, resource indicators and no client registration.
+- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person signs in again.
+- Sign in attempts are limited by address and by email.
+- Grants live in the memory of one process and only digests of tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
+- It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
+- It needs a proxy with TLS in front, which must add the address of the person to the end of `X-Forwarded-For`. The [`Dockerfile`](https://github.com/synapseclouddev/synapse-mcp/blob/main/Dockerfile) runs it.
 
 ## Security
 

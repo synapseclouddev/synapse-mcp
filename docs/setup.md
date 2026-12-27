@@ -1,9 +1,6 @@
 # Set up an assistant
 
-> [!NOTE]
-> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `uvx synapsecloud-mcp login <address>`, or `SYNAPSE_URL`.
-
-Every guide needs [uv](https://docs.astral.sh/uv/) and a cluster. The files are in [`examples/`](../examples).
+[Claude on the web](#claude-on-the-web) needs only a cluster. Every other guide needs [uv](https://docs.astral.sh/uv/) and a cluster. The files are in [`examples/`](../examples).
 
 Sign in once, with the email and password of the cluster:
 
@@ -31,7 +28,37 @@ export SYNAPSE_TOKEN=syn_admin_...
 
 Then ask "list my Synapse nodes" to check the connection.
 
+## Claude on the web
+
+The hosted server, `https://mcp.synapsecloud.dev/mcp`, works in Claude on the web, in Claude Desktop and in the mobile apps. You need the email and password of a cluster on [Synapse Cloud](https://app.synapsecloud.dev), with a machine connected.
+
+On a Free, Pro or Max plan:
+
+1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors).
+2. Choose **+**, then **Add custom connector**.
+3. Type the name `Synapse` and the address `https://mcp.synapsecloud.dev/mcp`, exactly like this. Leave the client ID and the client secret empty.
+4. Choose **Add**, then **Connect**.
+5. The page that opens is at `mcp.synapsecloud.dev`. Check the address, type the email and password of your cluster and choose **Sign in and allow**.
+6. In a conversation, choose **+**, **Connectors** and turn on **Synapse**. Ask "list my Synapse machines".
+
+On a Team or Enterprise plan, an owner first adds the same address in **Organization settings**, **Connectors**. Then each person connects with their own account and reaches only their own cluster.
+
+- Leave the tools that run commands or change machines on **Needs approval**, and read each command before you allow it.
+- Access ends after 7 days, when the server restarts, when you disconnect or when you change your password. Choose **Connect** again.
+- To end every session at once, change the password with `uvx synapsecloud-mcp password change`.
+- The hosted server reaches only clusters on `server.synapsecloud.dev`. For a server of your own, [run the transport yourself](../README.md#hosted-server-with-oauth).
+
+Reference: [Custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
 ## Claude Code
+
+The plugin brings the hosted server and the skills. Install it, then run `/mcp` and authenticate:
+
+```
+/plugin install synapsecloud --marketplace synapseclouddev/synapse-mcp
+```
+
+To run the server on your computer in place of that, sign in as above.
 
 Copy [`claude-code.json`](../examples/claude-code.json) to `.mcp.json` at the root of a project. It holds no secret and can be shared, and passes `SYNAPSE_URL` and `SYNAPSE_TOKEN` from the shell when they are set. Run `/mcp` to see the server.
 
@@ -138,7 +165,9 @@ cp -R skills/* ~/.agents/skills/
 |---|---|
 | `there is no login` | Run `synapse-mcp login` with the `uvx` command above, as the user that runs the assistant |
 | `not the address of the stored login` | Remove `SYNAPSE_URL`, or sign in to that address |
-| `the session ended` | Sign in again and restart the assistant |
+| `the session ended` | Sign in again and restart the assistant. On the hosted server, connect Synapse again in the settings |
+| `This application is not known here` | The hosted server accepts Claude and Claude Code. Leave the client ID of the connector empty |
+| `Too many attempts` | Wait 15 minutes. Signing in is limited by address and by email |
 | `SYNAPSE_TOKEN holds a placeholder` | The assistant does not replace variables in this file. Check the format of its guide |
 | `SYNAPSE_TOKEN is a join token` | Use the admin token, `syn_admin_...` |
 | `handles secrets: run it in a terminal` | Run the `password` and `join-token` commands yourself, not through the assistant |
