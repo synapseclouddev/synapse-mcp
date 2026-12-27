@@ -67,7 +67,7 @@ autofocus></label>
 <button name="action" value="cancel" formnovalidate>Cancel</button>
 </form>
 <p class="soft">This server uses the admin token once, to open a session of 7 days, and does not
-keep it. The key of an application works until the owner revokes it.
+keep it. It keeps the key of an application in memory for 7 days at most.
 {escape(application)} never receives it.</p>"""
 
     return _page("Sign in to Synapse", content, status, f"{parts.scheme}://{parts.netloc}")
