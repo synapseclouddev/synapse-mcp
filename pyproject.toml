@@ -1,6 +1,6 @@
 [project]
 name = "synapsecloud-mcp"
-version = "0.7.0"
+version = "0.8.0"
 description = "MCP server and Python library for distributed computing: run commands, containers, WebAssembly and workflows on your machines from Claude, ChatGPT and other assistants"
 readme = "README.md"
 license = "Apache-2.0"
