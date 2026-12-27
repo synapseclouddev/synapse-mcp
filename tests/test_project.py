@@ -238,14 +238,14 @@ async def test_cancels_a_job(server: MCPServer, synapse: FakeSynapse) -> None:
 async def test_saves_the_files_of_a_job(server: MCPServer, synapse: FakeSynapse, root: Path) -> None:
     synapse.outputs = {"dist/a.whl": b"a", "changes.patch": b"p"}
     job = await call(server, "jobs_run", command="make")
-    answer = await call(server, "jobs_save", job_id=job["job_id"], folder="result")
+    answer = await call(server, "jobs_save", job_id=job["job_id"], path="result")
 
     assert answer["files"] == [str(root / "result/dist/a.whl"), str(root / "result/changes.patch")]
     assert (root / "result/dist/a.whl").read_bytes() == b"a"
 
     synapse.outputs = {"../../x": b"x"}
 
-    assert "bad output name" in await refuse(server, "jobs_save", job_id=job["job_id"], folder="other")
+    assert "bad output name" in await refuse(server, "jobs_save", job_id=job["job_id"], path="other")
 
 
 async def test_projects_come_from_the_environment(folder: Path) -> None:

@@ -21,7 +21,7 @@ def register(server: MCPServer, cluster: Cluster, show_join_token: bool) -> None
 
     @tool(server, "Show how to add a machine", READ)
     async def nodes_add() -> dict[str, Any]:
-        """Give the commands that add a machine to the cluster. They run on the new machine.
+        """Read the commands that add a machine to the cluster. They run on the new machine.
 
         The join token is a secret. When join_token_included is false, the user gets it by running
         `synapsecloud-mcp join-token` in a terminal: do not ask them to paste it here.
@@ -44,7 +44,7 @@ def register(server: MCPServer, cluster: Cluster, show_join_token: bool) -> None
 
     @tool(server, "Revoke a machine", REVOKE)
     async def nodes_revoke(key: NodeKey) -> dict[str, Any]:
-        """Remove a machine from the cluster for good. This cannot be undone.
+        """Remove a machine for good. This cannot be undone.
 
         Its key is never admitted again. Use nodes_drain for maintenance. Confirm the name and key of the
         machine with the user before you call this.

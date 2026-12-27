@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.0 — 2026-12-27
+
+### Features
+- run a test suite in parallel, with a cache and files between stages (#14) (#29)
+- request keys, progress and logs that save context (#13) (#28)
+
 ## v0.5.0 — 2026-12-27
 
 ### Features

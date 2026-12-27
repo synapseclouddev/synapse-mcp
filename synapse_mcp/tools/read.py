@@ -9,9 +9,10 @@ from pydantic import Field
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.files import Files
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import READ, SAVE, TaskId, Wait, with_errors
+from synapse_mcp.tools.common import READ, SAVE, JobId, OutputName, TaskId, Wait, WorkflowId, with_errors
 
 HIDDEN = ("history", "reputation")
+SHOWN = 256 << 10
 
 
 def register(server: MCPServer, cluster: Cluster) -> None:
@@ -26,7 +27,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return {"nodes": [{k: v for k, v in node.items() if k not in HIDDEN} for node in nodes]}
 
     @tool(server, "Read a job", READ)
-    async def jobs_get(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+    async def jobs_get(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a job and of each of its tasks, with their outcome and output files.
 
         When it failed, `errors` has the lines around the errors of the first tasks that failed.
@@ -37,14 +38,16 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
     @tool(server, "List jobs", READ)
     async def jobs_list(
-        status: Literal["running", "queued", "done", "failed"] | None = None,
+        status: Annotated[
+            Literal["running", "queued", "done", "failed"] | None, Field(description="Default: any state")
+        ] = None,
         search: Annotated[str | None, Field(description="Part of the job id")] = None,
         node: Annotated[str | None, Field(description="Name of a machine that ran a task of the job")] = None,
         application: Annotated[
             str | None,
             Field(description="Name of the application that sent the job. With its key, always its own"),
         ] = None,
-        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+        limit: Annotated[int, Field(ge=1, le=100, description="Jobs in one page")] = 20,
         cursor: Annotated[str | None, Field(description="next_cursor of the page before")] = None,
     ) -> dict[str, Any]:
         """List the jobs that the server still holds, newest first."""
@@ -61,9 +64,9 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
     @tool(server, "Read the log of a task", READ)
     async def tasks_log(
-        job_id: str,
+        job_id: JobId,
         task_id: TaskId,
-        max_bytes: Annotated[int, Field(ge=1, le=128 << 10)] = 16 << 10,
+        max_bytes: Annotated[int, Field(ge=1, le=128 << 10, description="Most bytes to return")] = 16 << 10,
         before: Annotated[
             int | None, Field(ge=0, description="start of a later part, to read what precedes it")
         ] = None,
@@ -95,8 +98,8 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return dict(chunk)
 
     @tool(server, "Read test results", READ)
-    async def jobs_results(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Join the reports of a job of jobs_test: counts, and the failures with the task of each.
+    async def jobs_results(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the joined reports of a job of jobs_test: counts, and the failures with the task of each.
 
         While parts still run, `results` covers those that ended. A part in parts_without_report failed before
         its tests ended: read its log with tasks_log and errors_only.
@@ -106,8 +109,8 @@ def register(server: MCPServer, cluster: Cluster) -> None:
     @tool(server, "Read an output file", READ)
     async def tasks_output(
         task_id: TaskId,
-        name: str,
-        max_bytes: Annotated[int, Field(ge=1, le=1 << 20)] = 256 << 10,
+        name: OutputName,
+        max_bytes: Annotated[int, Field(ge=1, le=1 << 20, description="A larger file is refused")] = SHOWN,
     ) -> dict[str, Any]:
         """Read one output file of a task, as text or, when it is not UTF-8, as base64."""
         content = await cluster.output(task_id, name, max_bytes=max_bytes)
@@ -120,7 +123,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
             return {**answer, "encoding": "base64", "content": base64.b64encode(content).decode()}
 
     @tool(server, "Read a workflow", READ)
-    async def workflows_get(context: Context, workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+    async def workflows_get(context: Context, workflow_id: WorkflowId, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a workflow and of each stage, with the reason it waits or failed.
 
         For the errors of a stage that failed, call jobs_get with its job_id.
@@ -129,7 +132,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
     @tool(server, "List workflows", READ)
     async def workflows_list() -> dict[str, Any]:
-        """List the most recent workflows."""
+        """List the most recent workflows, newest first."""
         return {"workflows": await cluster.workflows()}
 
 
@@ -137,7 +140,7 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Save an output file", SAVE)
     async def tasks_save(
         task_id: TaskId,
-        name: str,
+        name: OutputName,
         path: Annotated[str, Field(description="New file inside the SYNAPSE_MCP_FILES directory")],
     ) -> dict[str, Any]:
         """Save one output file of a task on the machine of this MCP server. It never replaces a file."""
@@ -148,8 +151,8 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
 
     @tool(server, "Save the files of a job", SAVE)
     async def jobs_save(
-        job_id: str,
-        folder: Annotated[str, Field(description="New folder inside the SYNAPSE_MCP_FILES directory")],
+        job_id: JobId,
+        path: Annotated[str, Field(description="New folder inside the SYNAPSE_MCP_FILES directory")],
         wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Save every output file of a job on the machine of this MCP server. It never replaces a file.
@@ -160,11 +163,11 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
         saved: list[str] = []
 
         for task in job["tasks"]:
-            place = folder if len(job["tasks"]) == 1 else f"{folder}/task-{task['task_id']}"
+            place = path if len(job["tasks"]) == 1 else f"{path}/task-{task['task_id']}"
 
             for name in task["outputs"]:
                 content = await cluster.output(task["task_id"], name)
-                path = await anyio.to_thread.run_sync(files.write_inside, place, name, content)
-                saved.append(str(path))
+                written = await anyio.to_thread.run_sync(files.write_inside, place, name, content)
+                saved.append(str(written))
 
         return {"job_id": job_id, "finished": job["finished"], "files": saved}

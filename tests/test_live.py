@@ -208,7 +208,7 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
             return_patch=True,
             wait_secs=40,
         )
-        saved = await call(client, "jobs_save", job_id=answer["job_id"], folder="saved")
+        saved = await call(client, "jobs_save", job_id=answer["job_id"], path="saved")
         again = await call(client, "jobs_run", command="true", folder="project", wait_secs=40)
         keyed = {"command": "echo ok; echo 'error: broken'; exit 1", "request_key": "live"}
         first = await call(client, "jobs_run", **keyed, wait_secs=40)
@@ -256,9 +256,7 @@ async def test_a_suite_over_stdio(cluster: dict[str, str]) -> None:
         )
         job = await call(client, "jobs_results", job_id=run["job_id"], wait_secs=45)
         single = await call(client, "jobs_test", command="true", folder="suite")
-        kept = await call(
-            client, "jobs_run", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40
-        )
+        kept = await call(client, "jobs_run", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40)
         stages = [
             {"name": "build", "command": "echo part $SYNAPSE_SHARD > a", "shards": 2, "artifacts": ["a"]},
             {"name": "join", "command": "cat needs/build/*/a", "needs": ["build"], "files_from": ["build"]},

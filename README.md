@@ -90,25 +90,27 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 
 ## Tools
 
+Each name is an object and an action. The tools that send work take the same arguments in the same order.
+
 | Tool | What it does | Marked as |
 |---|---|---|
 | `jobs_run` | Runs a command in a container, or directly where you allowed it, on one machine | Destructive |
 | `jobs_test` | Splits a test suite over the machines | Destructive |
 | `jobs_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
-| `workflows_run` | Runs stages that depend on each other, with shards | Destructive |
-| `jobs_cancel`, `workflows_cancel` | Stops the work and kills its commands | Destructive |
-| `nodes_revoke` | Removes a machine for good | Destructive |
-| `nodes_drain`, `nodes_resume` | Stops and restarts new work on a machine | Write |
-| `tasks_save`, `jobs_save` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
-| `nodes_list` | Machines, their labels, state and use | Read only |
-| `cluster_get` | Address, owner, use and limits of the cluster and of the key | Read only |
-| `nodes_add` | Commands that add a machine | Read only |
 | `jobs_list`, `jobs_get` | Jobs and their tasks | Read only |
 | `jobs_results` | Counts and failures of a test suite, joined from all its parts | Read only |
+| `jobs_cancel`, `workflows_cancel` | Stops the work and kills its commands | Destructive |
 | `tasks_get` | Events of a task, and what each machine lacks to run it | Read only |
 | `tasks_log` | Log of a command, also while it runs | Read only |
 | `tasks_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
+| `tasks_save`, `jobs_save` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
+| `workflows_run` | Runs stages that depend on each other, with shards | Destructive |
 | `workflows_list`, `workflows_get` | Workflows and their stages | Read only |
+| `nodes_list` | Machines, their labels, state and use | Read only |
+| `nodes_add` | Commands that add a machine | Read only |
+| `nodes_drain`, `nodes_resume` | Stops and restarts new work on a machine | Write |
+| `nodes_revoke` | Removes a machine for good | Destructive |
+| `cluster_get` | Address, owner, use and limits of the cluster and of the key | Read only |
 
 The hosted server has all of them except `tasks_save` and `jobs_save`, because it has no directory of yours.
 

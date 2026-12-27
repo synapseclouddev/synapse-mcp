@@ -1,7 +1,7 @@
 import base64
 import binascii
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 import anyio
 from mcp.server import MCPServer
@@ -12,32 +12,28 @@ from synapse_mcp.client import MAX_FILE
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
-from synapse_mcp.models import (
-    ARTIFACTS,
-    CACHE,
-    PATCH,
-    Artifacts,
-    CacheName,
-    Command,
-    InputFile,
-    Module,
-    Placement,
-    Source,
-    Stage,
-)
+from synapse_mcp.models import Command, InputFile, Module, Source, Stage
 from synapse_mcp.testing import Runner
 from synapse_mcp.tools import tool
 from synapse_mcp.tools.common import (
     CANCEL,
-    IMAGE,
     RUN,
+    Artifact,
+    Cache,
     Containers,
+    Env,
     Folder,
+    Image,
+    JobId,
+    Patch,
+    Place,
     Project,
     RequestKey,
+    Shell,
     Timeout,
     Wait,
     WaitForNode,
+    WorkflowId,
 )
 from synapse_mcp.types import SentProject
 
@@ -46,27 +42,26 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
     @tool(server, "Run a command", RUN)
     async def jobs_run(
         context: Context,
-        command: Command,
-        placement: Placement | None = None,
-        image: Annotated[str | None, Field(description=IMAGE)] = None,
-        shell: Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")] = "sh",
-        env: Annotated[dict[str, str] | None, Field(description="Environment variables")] = None,
+        command: Annotated[Command, Field(description="What to run. Join several with &&")],
         folder: Folder = None,
         project: Project = None,
-        artifacts: Annotated[Artifacts | None, Field(description=ARTIFACTS)] = None,
-        return_patch: Annotated[bool, Field(description=PATCH)] = False,
-        cache: Annotated[CacheName | None, Field(description=CACHE)] = None,
+        artifacts: Artifact = None,
+        return_patch: Patch = False,
+        cache: Cache = None,
+        placement: Place = None,
+        image: Image = None,
+        shell: Shell = "sh",
+        env: Env = None,
         timeout_secs: Timeout = 3600,
+        wait_secs: Wait = 0,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
-        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
-        """Run a command in a container, or directly where the user allowed it, on one machine of the cluster.
+        """Run a command in a container, or directly where the user allowed it, on one machine.
 
-        It runs once, in a temporary copy of the project folder or in an empty directory.
-        Returns the job at once: follow it with jobs_get. For a short command give wait_secs, and the answer
-        has the end of the log, or its errors when it failed. The files it brings back are in the outputs of
-        its task. When a folder is sent, `sent` names its project and the files left out.
+        It runs once, in a temporary copy of the project or in an empty directory. Returns
+        the job at once: follow it with jobs_get. With wait_secs, a job that ended has the end of its log, or
+        its errors when it failed. `sent` names the project of the folder and the files left out.
         """
         image = await containers.choose(cluster, image, shell)
         sent = await send_folder(cluster, files, folder, project)
@@ -115,22 +110,22 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         parts: Annotated[
             int | None, Field(ge=1, le=100, description="Default: one for each machine that can take one")
         ] = None,
-        placement: Placement | None = None,
-        image: Annotated[str | None, Field(description=IMAGE)] = None,
-        env: Annotated[dict[str, str] | None, Field(description="Environment variables")] = None,
         folder: Folder = None,
         project: Project = None,
-        artifacts: Annotated[Artifacts | None, Field(description=ARTIFACTS)] = None,
-        cache: Annotated[CacheName | None, Field(description=CACHE)] = None,
+        artifacts: Artifact = None,
+        cache: Cache = None,
+        placement: Place = None,
+        image: Image = None,
+        env: Env = None,
         timeout_secs: Timeout = 3600,
+        wait_secs: Wait = 0,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
-        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
-        """Split a test suite over the machines of the cluster and join the results.
+        """Run a test suite in parallel, split over the machines, and join the results.
 
-        Each part starts in its own copy of the project folder, in a container of `image`. Returns the job at once:
-        follow it with jobs_results, which gives the counts and the failures of all the parts.
+        Each part runs in a container of `image`, in its own copy of the project. Returns the job at once: follow it
+        with jobs_results, which gives the counts and the failures of all the parts.
         """
         image = await containers.choose(cluster, image)
         sent = await send_folder(cluster, files, folder, project)
@@ -168,19 +163,19 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         batch_size: Annotated[
             int | None, Field(ge=1, description="Inputs per task, to spread them over machines. Default: all")
         ] = None,
-        placement: Placement | None = None,
-        timeout_secs: Timeout = 300,
         validate_results: Annotated[
             bool, Field(description="Run each task on two machines and compare the results")
         ] = False,
+        placement: Place = None,
+        timeout_secs: Timeout = 300,
+        wait_secs: Wait = 0,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
-        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Run a WebAssembly module on input files, in a sandbox without network.
 
-        The module reads /in and writes /out. Returns the job, whose tasks list their output files. Read
-        them with tasks_output.
+        The module reads /in and writes /out. Returns the job at once: follow it with jobs_get. Its tasks list
+        their output files: read them with tasks_output.
         """
         items = inputs or []
 
@@ -209,18 +204,18 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
     @tool(server, "Run a workflow", RUN)
     async def workflows_run(
         context: Context,
-        stages: Annotated[list[Stage], Field(min_length=1)],
+        stages: Annotated[list[Stage], Field(min_length=1, description="The commands and what each needs")],
         folder: Folder = None,
         project: Project = None,
+        wait_secs: Wait = 0,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
-        wait_secs: Wait = 0,
     ) -> dict[str, Any]:
-        """Run commands in containers as stages that depend on each other. Each stage names its image.
+        """Run commands as stages that depend on each other, on one or more machines.
 
-        Each stage starts in a new copy of the project folder, or in an empty directory, maybe on another
-        machine. A stage gets the files of an earlier one with files_from. Returns the workflow. Once a stage
-        starts, its job_id gives its tasks and logs.
+        Each stage runs in a container of its image, in a new copy of the project or in an empty directory. It gets the
+        files of an earlier one with files_from. Returns the workflow at once: follow it with workflows_get.
+        Once a stage starts, its job_id gives its tasks and logs.
         """
         images = [await containers.choose(cluster, stage.image, stage.shell) for stage in stages]
         placed = [
@@ -241,13 +236,13 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         )
 
     @tool(server, "Cancel a job", CANCEL)
-    async def jobs_cancel(job_id: str) -> dict[str, Any]:
-        """Stop a job sent with jobs_run or jobs_wasm: kill what runs and start nothing else."""
+    async def jobs_cancel(job_id: JobId) -> dict[str, Any]:
+        """Stop a job: kill what runs and start nothing else. For a stage, cancel its workflow."""
         return dict(await cluster.cancel(job_id))
 
     @tool(server, "Cancel a workflow", CANCEL)
-    async def workflows_cancel(workflow_id: str) -> dict[str, Any]:
-        """Stop a workflow: kill its running commands and start nothing else."""
+    async def workflows_cancel(workflow_id: WorkflowId) -> dict[str, Any]:
+        """Stop a workflow: kill what runs and start nothing else."""
         return dict(await cluster.cancel_workflow(workflow_id))
 
 

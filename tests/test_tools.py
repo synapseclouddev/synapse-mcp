@@ -37,6 +37,49 @@ async def refuse(server: MCPServer, tool: str, /, **arguments: Any) -> str:
     return result.content[0].text
 
 
+OBJECTS = {"cluster", "nodes", "jobs", "tasks", "workflows"}
+ORDER = [
+    "folder",
+    "project",
+    "artifacts",
+    "return_patch",
+    "cache",
+    "placement",
+    "image",
+    "shell",
+    "env",
+    "timeout_secs",
+    "wait_secs",
+    "wait_for_node",
+    "request_key",
+]
+
+
+async def test_names_and_parameters_follow_one_standard(server: MCPServer) -> None:
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+
+    seen: dict[str, dict[str, Any]] = {}
+
+    for tool in tools:
+        name, _, action = tool.name.partition("_")
+        fields = tool.input_schema.get("properties", {})
+        common = [field for field in fields if field in ORDER]
+
+        assert name in OBJECTS, tool.name
+        assert action.isalpha(), tool.name
+        assert common == [field for field in ORDER if field in fields], tool.name
+
+        if "command" in fields or "stages" in fields or "module" in fields:
+            assert list(fields)[-len(common) :] == common, tool.name
+
+        for field, schema in fields.items():
+            assert schema.get("description"), f"{tool.name} {field}"
+
+            if field in ORDER and tool.name != "tasks_log":
+                assert seen.setdefault(field, schema)["description"] == schema["description"]
+
+
 async def test_annotations_tell_what_changes_machines(server: MCPServer) -> None:
     async with Client(server) as client:
         tools = (await client.list_tools()).tools
