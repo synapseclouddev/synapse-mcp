@@ -24,6 +24,7 @@ from synapse_mcp.errors import ServerError, SynapseError
 from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels, file_fields
 from synapse_mcp.project import BATCH_BYTES, Folder, ProjectFile, batches, pack, scan
 from synapse_mcp.store import Store
+from synapse_mcp.testing import REPORTS, Runner, merge, read_report, suite
 from synapse_mcp.types import (
     ClusterDetails,
     Job,
@@ -31,6 +32,7 @@ from synapse_mcp.types import (
     LogChunk,
     MachineGuide,
     Node,
+    Report,
     SentProject,
     TaskDetail,
     Workflow,
@@ -44,6 +46,9 @@ ERROR_BYTES = 8 << 10
 LOG_WAIT = 25
 LEFT_OUT_SHOWN = 50
 CONFLICT = 409
+MAX_PARTS = 100
+MAX_REPORT = 16 << 20
+FAILURES_SHOWN = 20
 OUTPUTS_SHOWN = 50
 NODE_KEY = r"^[0-9a-f]{12,64}$"
 JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
@@ -230,6 +235,7 @@ class Cluster:
         project: str | None = None,
         artifacts: Sequence[str] = (),
         return_patch: bool = False,
+        cache: str | None = None,
         request_key: str | None = None,
         wait: float = 0,
         progress: Progress | None = None,
@@ -239,25 +245,20 @@ class Cluster:
         A finished job carries the end of its log, or its errors when it failed.
 
         It starts in the folder of `project`, or in an empty one. The files that match `artifacts` and, with
-        `return_patch`, a `changes.patch` become outputs of the task, also when the command fails.
+        `return_patch`, a `changes.patch` become outputs of the task, also when the command fails. `cache`
+        names a folder that stays on the machine between runs, at $SYNAPSE_CACHE.
 
         With a `request_key`, the same call again finds the first job in place of running it twice.
         """
         if not command.strip():
             raise SynapseError("the command is empty")
 
-        placement = placement or Placement()
         task = {
-            **placement.fields(),
-            **command_fields(command, image, shell, dict(env or {})),
-            **file_fields(project, artifacts, return_patch),
-            "runs_on": command_labels(placement.runs_on, image, shell),
+            **_command_task(
+                command, image, shell, env, placement or Placement(), timeout_secs, wait_for_node
+            ),
+            **file_fields(project, artifacts, return_patch, cache),
             **_named(request_key),
-            "module_sha": "",
-            "args": [],
-            "input_names": [],
-            "limits": {"memory_mb": placement.memory_mb, "fuel": 0, "timeout_secs": timeout_secs},
-            "wait_for_node": wait_for_node,
         }
 
         task_id, repeated = await self._send(task, {})
@@ -269,6 +270,97 @@ class Cluster:
             job["log"] = await self.log(job["job_id"], task_id, max_bytes=size, errors=failed)
 
         return _repeated(job, repeated)
+
+    async def run_tests(
+        self,
+        runner: Runner = "pytest",
+        *,
+        command: str | None = None,
+        setup: str | None = None,
+        paths: Sequence[str] = (),
+        parts: int | None = None,
+        project: str | None = None,
+        image: str | None = None,
+        env: Mapping[str, str] | None = None,
+        placement: Placement | None = None,
+        artifacts: Sequence[str] = (),
+        cache: str | None = None,
+        timeout_secs: int = 3600,
+        wait_for_node: bool = False,
+        request_key: str | None = None,
+        wait: float = 0,
+        progress: Progress | None = None,
+    ) -> Job:
+        """Split a test suite in `parts`, one for each machine by default, and join their reports.
+
+        `setup` runs before the tests in each part. A `custom` runner is a command that reads SYNAPSE_SHARD,
+        from 1, and SYNAPSE_SHARDS, and may write a JUnit report to synapse-report.xml. A finished job has
+        `results`, and so has `test_results` later.
+        """
+        placement = placement or Placement()
+        split = suite(runner, command, setup, paths)
+        common = {
+            **_command_task(split.command, image, "sh", env, placement, timeout_secs, wait_for_node),
+            **file_fields(project, [*split.artifacts, *artifacts], False, cache),
+            "job_id": _named(request_key)["job_id"],
+        }
+        variables = common["env"]
+        total = parts or await self._parts_for(common, placement, request_key)
+        repeated = False
+
+        for part in range(1, total + 1):
+            shard = {"SYNAPSE_SHARD": str(part), "SYNAPSE_SHARDS": str(total)}
+            key = {"request_key": f"{request_key}/{part}"} if request_key else {}
+            _, repeated = await self._send({**common, "env": {**variables, **shard}, **key}, {})
+
+        job = await self.job(str(common["job_id"]), wait=wait, progress=progress)
+
+        return _repeated(await self.test_results(job), repeated)
+
+    async def test_results(self, job: Job | str, *, wait: float = 0, progress: Progress | None = None) -> Job:
+        """A job of `run_tests` with the joined reports of the parts that ended."""
+        found = await self.job(job, wait=wait, progress=progress) if isinstance(job, str) else job
+        parts: list[tuple[int, Report]] = []
+        silent: list[int] = []
+
+        for task in found["tasks"]:
+            if task["status"] not in ("done", "failed"):
+                continue
+
+            name = next((name for name in REPORTS if name in task["outputs"]), None)
+
+            if name:
+                content = await self.output(task["task_id"], name, max_bytes=MAX_REPORT)
+                parts.append((task["task_id"], await anyio.to_thread.run_sync(read_report, name, content)))
+
+            elif task["status"] == "failed":
+                silent.append(task["task_id"])
+
+        if not parts and not silent:
+            return found
+
+        results = {**merge(parts, FAILURES_SHOWN), "parts_without_report": silent}
+
+        return cast(Job, {**found, "results": results})
+
+    async def _parts_for(self, task: Mapping[str, Any], placement: Placement, request_key: str | None) -> int:
+        """The parts of the first request with this key, or one for each machine."""
+        sent = (await self._client.job(str(task["job_id"])))["total"] if request_key else 0
+
+        return int(sent) or await self._machines_for(task["runs_on"], placement)
+
+    async def _machines_for(self, labels: Sequence[str], placement: Placement) -> int:
+        """How many machines could take a part now."""
+        able = 0
+
+        for node in await self._client.nodes():
+            known = {*node.get("labels", []), f"node:{node['name']}"}
+            free = node["state"] in ("online", "busy") and node["shell"] and not node.get("drained")
+
+            if free and known.issuperset(labels) and not known.intersection(placement.avoid):
+                able += 1
+
+        return min(max(able, 1), MAX_PARTS)
 
     async def upload_module(self, module: bytes) -> str:
         """Send a WebAssembly module and return the hash that `submit` takes."""
@@ -419,7 +511,7 @@ class Cluster:
     ) -> Workflow:
         """Run commands as stages that depend on each other. Each one starts in a new copy of `project`."""
         checked = [Stage.model_validate(stage) for stage in stages]
-        common = {"wait_for_node": wait_for_node, **file_fields(project, (), False)}
+        common = {"wait_for_node": wait_for_node, **file_fields(project)}
         payload = [{**stage.payload(), **common} for stage in checked]
         body = {"stages": payload, **({"request_key": request_key} if request_key else {})}
         workflow_id, repeated = await self._client.create_workflow(body)
@@ -460,6 +552,27 @@ class Cluster:
             ) from None
 
         return task_id, repeated
+
+
+def _command_task(
+    command: str,
+    image: str | None,
+    shell: str,
+    env: Mapping[str, str] | None,
+    placement: Placement,
+    timeout_secs: int,
+    wait_for_node: bool,
+) -> dict[str, Any]:
+    return {
+        **placement.fields(),
+        **command_fields(command, image, shell, dict(env or {})),
+        "runs_on": command_labels(placement.runs_on, image, shell),
+        "module_sha": "",
+        "args": [],
+        "input_names": [],
+        "limits": {"memory_mb": placement.memory_mb, "fuel": 0, "timeout_secs": timeout_secs},
+        "wait_for_node": wait_for_node,
+    }
 
 
 def _pack(folder: Folder, files: Sequence[ProjectFile]) -> bytes:

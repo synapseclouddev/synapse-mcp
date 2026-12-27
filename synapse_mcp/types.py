@@ -81,6 +81,22 @@ class LogChunk(TypedDict):
     text: str
 
 
+class TestFailure(TypedDict):
+    name: str
+    message: str
+
+
+class Report(TypedDict):
+    """The tests of one part of a suite."""
+
+    tests: int
+    passed: int
+    failed: int
+    skipped: int
+    seconds: float
+    failures: list[TestFailure]
+
+
 class Job(TypedDict):
     job_id: str
     total: int
@@ -95,6 +111,7 @@ class Job(TypedDict):
     module_sha: NotRequired[str]
     sent: NotRequired[SentProject]
     repeated: NotRequired[bool]
+    results: NotRequired[dict[str, Any]]
 
 
 class JobSummary(TypedDict):

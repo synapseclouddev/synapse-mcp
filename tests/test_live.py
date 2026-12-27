@@ -205,6 +205,45 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
     assert (folder / "src/name.txt").read_text() == "new\n"
 
 
+async def test_a_suite_over_stdio(cluster: dict[str, str]) -> None:
+    folder = Path(cluster["SYNAPSE_MCP_FILES"]) / "suite"
+    folder.mkdir()
+    (folder / "test_a.py").write_text("def test_a():\n    assert True\n")
+    (folder / "test_b.py").write_text("def test_b():\n    assert 1 == 2\n")
+
+    async with stdio(cluster) as client:
+        run = await call(
+            client,
+            "run_tests",
+            command=f"'{sys.executable}' -m pytest -p no:cacheprovider",
+            setup='echo seen >> "$SYNAPSE_CACHE/runs"',
+            folder="suite",
+            parts=2,
+            cache="live",
+        )
+        job = await call(client, "get_test_results", job_id=run["job_id"], wait_secs=45)
+        single = await call(client, "run_tests", command="true", folder="suite")
+        kept = await call(
+            client, "run_command", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40
+        )
+        stages = [
+            {"name": "build", "command": "echo part $SYNAPSE_SHARD > a", "shards": 2, "artifacts": ["a"]},
+            {"name": "join", "command": "cat needs/build/*/a", "needs": ["build"], "files_from": ["build"]},
+        ]
+        joined = await call(client, "run_workflow", stages=stages, wait_secs=45)
+        last = await call(client, "get_job", job_id=joined["stages"][1]["job_id"])
+        log = await call(client, "get_task_log", job_id=last["job_id"], task_id=last["tasks"][0]["task_id"])
+
+    results = job["results"]
+
+    assert (job["total"], job["done"], job["failed"]) == (2, 1, 1)
+    assert (results["tests"], results["passed"], results["failed"]) == (2, 1, 1)
+    assert "test_b" in results["failures"][0]["name"] and "1 == 2" in results["failures"][0]["message"]
+    assert single["total"] == 1
+    assert kept["log"]["text"] == "seen\nseen\n"
+    assert log["text"] == "part 1\npart 2\n"
+
+
 @pytest.mark.skipif(not MODULE, reason="SYNAPSE_TEST_MODULE names no image-resize module")
 async def test_wasm_over_stdio(cluster: dict[str, str]) -> None:
     files = Path(cluster["SYNAPSE_MCP_FILES"])

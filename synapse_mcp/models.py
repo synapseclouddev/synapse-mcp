@@ -18,6 +18,11 @@ ARTIFACTS = (
     "Files to bring back, also when the command fails, such as dist/*.whl or reports/**/*.xml. "
     "* stays in one folder and ** does not"
 )
+CacheName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$")]
+CACHE = (
+    "Name of a folder that stays on each machine between runs, so dependencies are not downloaded again. "
+    "Its path is in SYNAPSE_CACHE. pip, uv, npm, Yarn and Go use it alone; for Cargo set CARGO_HOME inside it"
+)
 PATCH = "Bring back what the command changed in the project, as the output changes.patch for git apply"
 
 
@@ -76,6 +81,11 @@ class Stage(Placement):
     timeout_secs: int = Field(default=3600, ge=1, description="The stage is killed after this time")
     artifacts: Artifacts = Field(default=[], description=ARTIFACTS)
     return_patch: bool = Field(default=False, description=PATCH)
+    cache: CacheName | None = Field(default=None, description=CACHE)
+    files_from: list[str] = Field(
+        default=[],
+        description="Stages among needs whose artifacts this one finds in needs/<stage>/<shard>/, from shard 1",
+    )
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -88,7 +98,8 @@ class Stage(Placement):
             "shards": self.shards,
             "memory_mb": self.memory_mb,
             "timeout_secs": self.timeout_secs,
-            **file_fields(None, self.artifacts, self.return_patch),
+            **file_fields(None, self.artifacts, self.return_patch, self.cache),
+            **({"files_from": self.files_from} if self.files_from else {}),
         }
 
 
@@ -139,8 +150,10 @@ def command_fields(command: str, image: str | None, shell: str, env: dict[str, s
     return content
 
 
-def file_fields(project: str | None, artifacts: Sequence[str], patch: bool) -> dict[str, Any]:
-    fields = {"project": project, "artifacts": list(artifacts), "patch": patch}
+def file_fields(
+    project: str | None, artifacts: Sequence[str] = (), patch: bool = False, cache: str | None = None
+) -> dict[str, Any]:
+    fields = {"project": project, "artifacts": list(artifacts), "patch": patch, "cache": cache}
 
     return {key: value for key, value in fields.items() if value}
 
