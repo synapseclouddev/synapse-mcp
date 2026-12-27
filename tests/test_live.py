@@ -15,9 +15,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from starlette.testclient import TestClient
 
-from synapse_mcp.cluster import Cluster
 from synapse_mcp.config import OAuthConfig
-from synapse_mcp.errors import ServerError
 from synapse_mcp.oauth.app import create_app
 from tests.test_oauth import CLAUDE, ISSUER, Service, Synapse, documents
 
@@ -221,29 +219,6 @@ class Bearer(httpx2.Auth):
         request.headers["Authorization"] = f"Bearer {self._token}"
 
         yield request
-
-
-async def test_password_change_on_a_real_server(cluster: dict[str, str]) -> None:
-    url = cluster["SYNAPSE_URL"]
-    admin = "syn_admin_" + os.urandom(32).hex()
-    owner = {"email": "other@example.com", "password": os.urandom(16).hex()}
-    changed = os.urandom(16).hex()
-
-    httpx2.post(
-        f"{url}/v1/cluster", json=owner, headers={"Authorization": f"Bearer {admin}"}
-    ).raise_for_status()
-
-    async with await Cluster.login(owner["email"], owner["password"], url) as session:
-        await session.change_password(owner["password"], changed)
-
-        with pytest.raises(ServerError):
-            await session.details()
-
-    with pytest.raises(ServerError):
-        await Cluster.login(owner["email"], owner["password"], url)
-
-    async with await Cluster.login(owner["email"], changed, url) as session:
-        assert (await session.details())["email"] == owner["email"]
 
 
 async def test_machine_tools_over_stdio(cluster: dict[str, str]) -> None:

@@ -16,8 +16,7 @@ The files of this guide then hold no token and no address. To create a cluster f
 - A login is read when the server starts. After a new login, restart the assistant.
 - To let the assistant read inputs and save results, add an `env` object to the server with `SYNAPSE_MCP_FILES` set to the absolute path of a directory. Create an empty one for this. Do not use your home, a project or a directory that holds keys or settings: tools can send any file in it to the cluster and add new ones.
 - Leave approvals on for the tools that run commands or revoke machines.
-- Change or recover the password in a terminal: `uvx synapsecloud-mcp password change`, `forgot` or `reset`.
-- To add a machine, ask the assistant for the commands and run `uvx synapsecloud-mcp join-token` for the secret. Read [the risk](../README.md#account-and-machines) before you let a tool return it.
+- To add a machine, ask the assistant for the commands and run `uvx synapsecloud-mcp join-token` for the secret. Read [the risk](../README.md#machines) before you let a tool return it.
 
 Where there is no login, such as in a container, set the variables in the environment of the server. They replace the login:
 
@@ -45,7 +44,7 @@ On a Team or Enterprise plan, an owner first adds the same address in **Organiza
 
 - Leave the tools that run commands or change machines on **Needs approval**, and read each command before you allow it.
 - Access ends after 7 days, when the server restarts, when you disconnect or when you change your password. Choose **Connect** again.
-- To end every session at once, change the password with `uvx synapsecloud-mcp password change`.
+- To end every session at once, change the password in the dashboard.
 - The hosted server reaches only clusters on `server.synapsecloud.dev`. For a server of your own, [run the transport yourself](../README.md#hosted-server-with-oauth).
 
 Reference: [Custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
@@ -170,8 +169,7 @@ cp -R skills/* ~/.agents/skills/
 | `Too many attempts` | Wait 15 minutes. Signing in is limited by address and by email |
 | `SYNAPSE_TOKEN holds a placeholder` | The assistant does not replace variables in this file. Check the format of its guide |
 | `SYNAPSE_TOKEN is a join token` | Use the admin token, `syn_admin_...` |
-| `handles secrets: run it in a terminal` | Run the `password` and `join-token` commands yourself, not through the assistant |
-| `this server sends no email` | Run `synapse reset-password` on the machine of the server |
+| `handles secrets: run it in a terminal` | Run the `login` and `join-token` commands yourself, not through the assistant |
 | `server answered 401` | The token is wrong, or its session ended |
 | `this server has no cluster with this token` | Create the cluster with `synapse token --server` and the same address, or point `SYNAPSE_URL` to the server that has it |
 | `cannot reach` | Check `SYNAPSE_URL` and that the server is running |

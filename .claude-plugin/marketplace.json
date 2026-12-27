@@ -10,7 +10,7 @@
       "name": "synapsecloud",
       "source": "./plugin",
       "description": "Run commands, containers, WebAssembly and workflows on the machines of your own Synapse cluster, and read their logs and results.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }
