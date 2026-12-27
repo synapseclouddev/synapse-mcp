@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.0 — 2026-12-27
+
+### Features
+- send project folders, bring files back and cancel jobs (#12) (#17)
+
 ## v0.4.2 — 2026-12-27
 
 ### Bug Fixes
