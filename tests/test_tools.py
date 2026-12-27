@@ -8,12 +8,12 @@ from mcp import Client
 from mcp.server import MCPServer
 from mcp_types import TextContent
 
-from tests.fake import LOG, TOKEN, FakeSynapse
+from tests.fake import LOG, NODE_KEY, TOKEN, FakeSynapse
 
 pytestmark = pytest.mark.anyio
 
 RUNS = {"jobs_run", "jobs_test", "jobs_wasm", "workflows_run", "jobs_cancel", "workflows_cancel"}
-DESTRUCTIVE = RUNS | {"nodes_revoke"}
+DESTRUCTIVE = RUNS | {"nodes_revoke", "nodes_install"}
 WRITES = DESTRUCTIVE | {"tasks_save", "jobs_save", "nodes_drain", "nodes_resume"}
 
 
@@ -86,9 +86,17 @@ async def test_annotations_tell_what_changes_machines(server: MCPServer) -> None
 
     hints = {tool.name: tool.annotations for tool in tools}
 
-    assert len(hints) == 22
+    assert len(hints) == 23
     assert {name for name, hint in hints.items() if hint and hint.destructive_hint} == DESTRUCTIVE
     assert {name for name, hint in hints.items() if hint and not hint.read_only_hint} == WRITES
+
+
+async def test_installs_a_tool_of_the_catalog_only(server: MCPServer, synapse: FakeSynapse) -> None:
+    answer = await call(server, "nodes_install", key=NODE_KEY, name="go")
+
+    assert answer == {"key": NODE_KEY, "name": "go", "asked": True}
+    assert synapse.installed == [(NODE_KEY, "go")]
+    assert await refuse(server, "nodes_install", key=NODE_KEY, name="curl")
 
 
 async def test_nodes_leave_out_the_series(server: MCPServer) -> None:

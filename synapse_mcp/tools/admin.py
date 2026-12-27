@@ -4,8 +4,9 @@ from mcp.server import MCPServer
 from pydantic import Field
 
 from synapse_mcp.cluster import NODE_KEY, Cluster
+from synapse_mcp.models import ToolName
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import DRAIN, READ, REVOKE
+from synapse_mcp.tools.common import DRAIN, INSTALL, READ, REVOKE
 
 NodeKey = Annotated[str, Field(pattern=NODE_KEY, description="key of the machine, from nodes_list")]
 
@@ -41,6 +42,20 @@ def register(server: MCPServer, cluster: Cluster, show_join_token: bool) -> None
         await cluster.resume(key)
 
         return {"key": key, "drained": False}
+
+    @tool(server, "Install a tool on a machine", INSTALL)
+    async def nodes_install(
+        key: NodeKey,
+        name: Annotated[ToolName, Field(description="Tool to install, from installable of nodes_list")],
+    ) -> dict[str, Any]:
+        """Install a missing tool on a machine with winget or apt. It changes that computer.
+
+        Confirm the machine and the tool with the user before you call this, and never call it just because a
+        job was refused. Only the owner of the cluster may. Returns at once: follow `installs` in nodes_list.
+        """
+        await cluster.install(key, name)
+
+        return {"key": key, "name": name, "asked": True}
 
     @tool(server, "Revoke a machine", REVOKE)
     async def nodes_revoke(key: NodeKey) -> dict[str, Any]:

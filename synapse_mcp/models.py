@@ -14,6 +14,10 @@ StageName = Annotated[str, StringConstraints(max_length=100, pattern=r"^[A-Za-z0
 ProjectId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Artifacts = Annotated[list[Name], Field(max_length=64)]
 
+ToolName = Literal[
+    "cargo", "cmake", "dotnet", "gcc", "git", "go", "java", "make", "maven", "node", "php", "python", "ruby"
+]
+
 ARTIFACTS = (
     "Files to bring back, also when the command fails, such as dist/*.whl or reports/**/*.xml. "
     "* stays in one folder and ** does not"
@@ -35,6 +39,9 @@ class Placement(BaseModel):
         default=[],
         description="Labels the machine must have: linux, macos, windows, docker, node:<name> or its own",
     )
+    requires: list[ToolName] = Field(
+        default=[], description="Tools the machine must have, such as go. nodes_list shows what each one has"
+    )
     avoid: list[str] = Field(default=[], description="Labels the machine must not have, such as on-battery")
     tolerates: list[str] = Field(default=[], description="Taints of a machine that the work accepts")
     memory_mb: int = Field(default=0, ge=0, description="Memory to reserve. 0 reserves none")
@@ -48,6 +55,9 @@ class Placement(BaseModel):
 
     def fields(self) -> dict[str, Any]:
         content: dict[str, Any] = {"runs_on": self.runs_on, "avoid": self.avoid, "tolerates": self.tolerates}
+
+        if self.requires:
+            content["requires"] = self.requires
 
         if self.cpus:
             content["cpu_millis"] = round(self.cpus * 1000)
