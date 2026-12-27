@@ -77,6 +77,7 @@ class LogChunk(TypedDict):
     start: int
     end: int
     first: int
+    total: NotRequired[int]
     text: str
 
 
@@ -93,6 +94,7 @@ class Job(TypedDict):
     log: NotRequired[LogChunk]
     module_sha: NotRequired[str]
     sent: NotRequired[SentProject]
+    repeated: NotRequired[bool]
 
 
 class JobSummary(TypedDict):
@@ -134,6 +136,7 @@ class Workflow(TypedDict):
     stages: list[StageState]
     finished: bool
     sent: NotRequired[SentProject]
+    repeated: NotRequired[bool]
 
 
 class WorkflowSummary(TypedDict):

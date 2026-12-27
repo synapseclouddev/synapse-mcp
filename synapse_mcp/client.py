@@ -86,16 +86,21 @@ class Client:
         return str((await self._json("PUT", "/v1/modules", content=content))["sha"])
 
     async def missing_files(self, shas: list[str]) -> list[str]:
-        return list((await self._json("POST", "/v1/files/missing", json={"shas": shas}))["missing"])
+        return list(
+            (await self._json("POST", "/v1/files/missing", json={"shas": shas}, repeat=True))["missing"]
+        )
 
     async def upload_files(self, body: bytes) -> None:
-        await self._request("PUT", "/v1/files", content=body)
+        await self._request("PUT", "/v1/files", content=body, repeat=True)
 
     async def create_project(self, files: list[dict[str, Any]]) -> str:
-        return str((await self._json("PUT", "/v1/projects", json={"files": files}))["project"])
+        return str((await self._json("PUT", "/v1/projects", json={"files": files}, repeat=True))["project"])
 
-    async def create_task(self, task: Mapping[str, Any]) -> int:
-        return int((await self._json("POST", "/v1/tasks", json=task))["task_id"])
+    async def create_task(self, task: Mapping[str, Any]) -> tuple[int, bool]:
+        """The id of the task, and whether an earlier request with the same key created it."""
+        answer = await self._json("POST", "/v1/tasks", json=task)
+
+        return int(answer["task_id"]), bool(answer.get("repeated"))
 
     async def upload_input(self, task_id: int, name: str, content: bytes) -> None:
         await self._request("PUT", f"/v1/tasks/{task_id}/inputs/{segment(name)}", content=content)
@@ -106,9 +111,7 @@ class Client:
     async def task(self, task_id: int) -> dict[str, Any]:
         return dict(await self._json("GET", f"/v1/tasks/{task_id}"))
 
-    async def task_log(self, job_id: str, task_id: int, size: int, before: int | None) -> dict[str, Any]:
-        params = {"bytes": size} if before is None else {"bytes": size, "before": before}
-
+    async def task_log(self, job_id: str, task_id: int, params: Mapping[str, str | int]) -> dict[str, Any]:
         return dict(
             await self._json("GET", f"/v1/history/{segment(job_id)}/tasks/{task_id}/log", params=params)
         )
@@ -125,8 +128,10 @@ class Client:
     async def jobs(self, params: Mapping[str, str | int]) -> dict[str, Any]:
         return dict(await self._json("GET", "/v1/history", params=params))
 
-    async def create_workflow(self, stages: list[dict[str, Any]]) -> str:
-        return str((await self._json("POST", "/v1/workflows", json={"stages": stages}))["id"])
+    async def create_workflow(self, workflow: Mapping[str, Any]) -> tuple[str, bool]:
+        answer = await self._json("POST", "/v1/workflows", json=workflow)
+
+        return str(answer["id"]), bool(answer.get("repeated"))
 
     async def workflow(self, workflow_id: str) -> dict[str, Any]:
         return dict(await self._json("GET", f"/v1/workflows/{segment(workflow_id)}"))
@@ -146,13 +151,15 @@ class Client:
         except ValueError:
             raise SynapseError(f"{self.url} did not answer as a Synapse server") from None
 
-    async def _request(self, method: str, path: str, *, limit: int = MAX_FILE, **options: Any) -> bytes:
+    async def _request(
+        self, method: str, path: str, *, limit: int = MAX_FILE, repeat: bool = False, **options: Any
+    ) -> bytes:
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 status, body = await self._send(method, path, limit, options)
 
             except httpx2.HTTPError as error:
-                if method == "GET" and attempt < ATTEMPTS:
+                if (repeat or method == "GET") and attempt < ATTEMPTS:
                     await anyio.sleep(attempt)
                     continue
 

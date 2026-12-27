@@ -9,9 +9,9 @@ Only read until the cause is known. Do not run the work again to see what happen
 
 1. Find it. Without an id, use `list_jobs` with `status: "failed"`, or `list_workflows`.
 2. For a workflow, call `get_workflow` and take the first stage that failed. Later ones are `skipped` because of it. Read its `reason` and its `job_id`.
-3. Call `get_job` and pick the tasks that failed. Read `outcome`, `attempts`, `agent` and `quarantined`.
+3. Call `get_job` and pick the tasks that failed. Read `outcome`, `attempts`, `agent` and `quarantined`, and the lines in `errors`: often they are enough.
 4. Call `get_task` for the `events`, in order: which machine started it, and whether it `failed` or was `lost`.
-5. Call `get_task_log`. The first error matters more than the last. To read what came before, pass the `start` of the answer as `before`.
+5. If they are not, call `get_task_log` with `errors_only`, and then without it. The first error matters more than the last. To read what came before, pass the `start` of the answer as `before`.
 6. Call `list_nodes` when the machine may be the cause.
 
 ## What it means

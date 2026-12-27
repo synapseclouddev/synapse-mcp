@@ -3,12 +3,13 @@ from typing import Annotated, Any, Literal
 
 import anyio
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.files import Files
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import READ, SAVE, TaskId, Wait
+from synapse_mcp.tools.common import READ, SAVE, TaskId, Wait, with_errors
 
 HIDDEN = ("history", "reputation")
 
@@ -25,9 +26,14 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return {"nodes": [{k: v for k, v in node.items() if k not in HIDDEN} for node in nodes]}
 
     @tool(server, "Read a job", READ)
-    async def get_job(job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Read the state of a job and of each of its tasks, with their outcome and output files."""
-        return dict(await cluster.job(job_id, wait=wait_secs))
+    async def get_job(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the state of a job and of each of its tasks, with their outcome and output files.
+
+        When it failed, `errors` has the lines around the errors of the first tasks that failed.
+        """
+        job = await cluster.job(job_id, wait=wait_secs, progress=context.report_progress)
+
+        return await with_errors(cluster, dict(job))
 
     @tool(server, "List jobs", READ)
     async def list_jobs(
@@ -55,9 +61,32 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         before: Annotated[
             int | None, Field(ge=0, description="start of a later part, to read what precedes it")
         ] = None,
+        start: Annotated[
+            int | None, Field(ge=0, description="end of the last answer, to read only what came after it")
+        ] = None,
+        errors_only: Annotated[
+            bool, Field(description="Only the lines around errors, and the last ones")
+        ] = False,
+        wait_secs: Annotated[
+            int, Field(ge=0, le=25, description="With start, seconds to wait for new output")
+        ] = 0,
     ) -> dict[str, Any]:
-        """Read the last lines of the output of a command, also while it runs."""
-        return dict(await cluster.log(job_id, task_id, max_bytes=max_bytes, before=before))
+        """Read the last lines of the output of a command, also while it runs.
+
+        For a failure use errors_only first. To follow a command, pass the `end` of each answer as start: when
+        `end` is less than `total`, there is more to read.
+        """
+        chunk = await cluster.log(
+            job_id,
+            task_id,
+            max_bytes=max_bytes,
+            before=before,
+            start=start,
+            errors=errors_only,
+            wait=wait_secs,
+        )
+
+        return dict(chunk)
 
     @tool(server, "Read an output file", READ)
     async def get_task_output(
@@ -76,9 +105,12 @@ def register(server: MCPServer, cluster: Cluster) -> None:
             return {**answer, "encoding": "base64", "content": base64.b64encode(content).decode()}
 
     @tool(server, "Read a workflow", READ)
-    async def get_workflow(workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Read the state of a workflow and of each stage, with the reason it waits or failed."""
-        return dict(await cluster.workflow(workflow_id, wait=wait_secs))
+    async def get_workflow(context: Context, workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the state of a workflow and of each stage, with the reason it waits or failed.
+
+        For the errors of a stage that failed, call get_job with its job_id.
+        """
+        return dict(await cluster.workflow(workflow_id, wait=wait_secs, progress=context.report_progress))
 
     @tool(server, "List workflows", READ)
     async def list_workflows() -> dict[str, Any]:

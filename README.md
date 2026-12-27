@@ -141,6 +141,15 @@ The hosted server cannot read your computer. Send the folder from a terminal and
 uvx synapsecloud-mcp push /path/to/project
 ```
 
+## Long runs
+
+- **A run returns its id at once.** Follow it with `get_job` and `wait_secs`, or give `wait_secs` to the run itself when it is short. While a tool waits, it reports how many tasks ended.
+- **`request_key` makes a run safe to repeat.** After a lost connection, the same call with the same key finds the first run, for as long as the server keeps it. Another call with that key is refused.
+- **Failures come with their errors.** `get_job` adds the lines around the errors of the first tasks that failed, and `get_task_log` takes `errors_only`.
+- **A log is read once.** Pass the `end` of an answer as `start` to get only what is new.
+
+They need Synapse 0.13 on the server. An older one ignores `request_key` and returns the last lines of the log.
+
 ## Machines
 
 ```bash
