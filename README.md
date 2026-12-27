@@ -106,9 +106,10 @@ Each name is an object and an action. The tools that send work take the same arg
 | `tasks_save`, `jobs_save` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
 | `workflows_run` | Runs stages that depend on each other, with shards | Destructive |
 | `workflows_list`, `workflows_get` | Workflows and their stages | Read only |
-| `nodes_list` | Machines, their labels, state and use | Read only |
+| `nodes_list` | Machines, their labels, tools, state and use | Read only |
 | `nodes_add` | Commands that add a machine | Read only |
 | `nodes_drain`, `nodes_resume` | Stops and restarts new work on a machine | Write |
+| `nodes_install` | Installs a missing tool, such as Go, on a machine that allows it | Destructive |
 | `nodes_revoke` | Removes a machine for good | Destructive |
 | `cluster_get` | Address, owner, use and limits of the cluster | Read only |
 
@@ -236,6 +237,7 @@ workflow = await cluster.run_workflow(
 |---|---|
 | `nodes`, `details` | Machines, use and limits of the cluster |
 | `info` | The same as the server sends it, with the join token |
+| `install` | Installs a tool of the catalog on a machine |
 | `drain`, `resume`, `revoke` | State of a machine, by the `key` of `nodes` |
 | `add_machine` | Commands that add a machine. `show_join_token=True` includes the secret |
 | `run` | A command, or a command in a container |

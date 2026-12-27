@@ -21,7 +21,8 @@ Only read until the cause is known. Do not run the work again to see what happen
 | Refused with `422` | No connected machine fits | Compare `runs_on`, `memory_mb` and `image` with `nodes_list` |
 | `pending` | `nodes` of `tasks_get` says what each machine lacks | Fix the placement, or start, resume or unpause a machine |
 | Event `lost` | The machine slept, lost its network or stopped | Check its `state`, then run again if that is safe |
-| Failed in one system only | A program is missing, or works in another way there | Use an `image`, or `runs_on` |
+| Failed in one system only | A program is missing, or works in another way there | Use an `image`, `runs_on` or `requires` |
+| Refused with `the tool go is missing` | No connected machine has it | Offer another machine, or `nodes_install`. Call it only after the user says so |
 | Killed at its time limit | `timeout_secs` is short, or the command waits for input | Raise the limit or make it not ask |
 | `quarantined` | A WebAssembly task failed on all its attempts | Fix the module or the input first |
 | Server answers `401` | The access to the cluster ended | The user connects Synapse again in the assistant |

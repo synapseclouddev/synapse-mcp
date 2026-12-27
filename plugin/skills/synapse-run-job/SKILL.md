@@ -11,7 +11,7 @@ description: Runs one command, container or WebAssembly module on the machines o
    - `jobs_test` for the test suite of a project, in place of `jobs_run`. It splits the suite over the machines, and `jobs_results` gives the counts and the failures.
    - `jobs_wasm` for a `wasm32-wasip1` module that reads `/in` and writes `/out`.
 3. Commands have no sandbox. Show the user the exact command and the machines it may reach, and wait for a yes. Say so when the command deletes, publishes or changes something on the machine.
-4. Choose the machine with `placement`: `runs_on: ["linux"]`, or `["node:office-mac"]` for one by name. Reserve `memory_mb` for heavy work.
+4. Choose the machine with `placement`: `runs_on: ["linux"]`, or `["node:office-mac"]` for one by name. Reserve `memory_mb` for heavy work. When the command needs a tool, name it in `requires`, such as `["go"]`.
 5. To build or test a project, give its `folder`, or the `project` of a folder sent before when the server is not on this computer. Ask for reports and binaries with `artifacts`, and for changed code with `return_patch`. Give runs of one project the same `cache`, so the machine keeps its dependencies. Read `sent.left_out`: it names the files that did not travel.
 6. Send it once. Give it a `request_key`, such as `tests-<commit>`, and `wait_secs` when it is short. If `finished` is false, call `jobs_get` with `wait_secs: 30` until it ends. Never send it again to check it. `jobs_cancel` stops it.
 7. Report the result: `done` and `failed`, the machine, and the lines of the log that matter. If it failed, use the skill `synapse-diagnose-job`.

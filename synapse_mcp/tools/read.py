@@ -18,7 +18,9 @@ SHOWN = 256 << 10
 def register(server: MCPServer, cluster: Cluster) -> None:
     @tool(server, "List machines", READ)
     async def nodes_list() -> dict[str, Any]:
-        """List the machines of the cluster with their system, labels, memory, state and current use.
+        """List the machines of the cluster with their system, labels, tools, memory, state and current use.
+
+        `installs` has the state and log of the tools asked with nodes_install.
 
         Commands run only where shell is true. A drained machine takes no new work.
         """

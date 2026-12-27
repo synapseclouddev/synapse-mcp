@@ -36,6 +36,7 @@ class FakeSynapse:
         self.status = "done"
         self.failures: list[httpx2.Response | Exception] = []
         self.drained: dict[str, bool] = {}
+        self.installed: list[tuple[str, str]] = []
         self.revoked: list[str] = []
         self.files: dict[str, bytes] = {}
         self.uploads: list[int] = []
@@ -72,6 +73,11 @@ class FakeSynapse:
 
             case "POST", ["nodes", key, "drain" | "resume" as action] if key == NODE_KEY:
                 self.drained[key] = action == "drain"
+
+                return httpx2.Response(200)
+
+            case "POST", ["nodes", key, "install"] if key == NODE_KEY:
+                self.installed.append((key, json.loads(request.content)["tool"]))
 
                 return httpx2.Response(200)
 

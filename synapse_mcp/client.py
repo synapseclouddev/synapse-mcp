@@ -76,6 +76,9 @@ class Client:
     async def revoke(self, key: str) -> None:
         await self._request("POST", f"/v1/nodes/{segment(key)}/revoke")
 
+    async def install(self, key: str, tool: str) -> None:
+        await self._request("POST", f"/v1/nodes/{segment(key)}/install", json={"tool": tool})
+
     async def info(self) -> dict[str, Any]:
         return dict(await self._json("GET", "/v1/cluster"))
 

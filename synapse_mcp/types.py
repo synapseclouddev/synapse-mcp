@@ -23,6 +23,10 @@ class Node(TypedDict):
     usage: NotRequired[dict[str, Any]]
     history: NotRequired[list[dict[str, Any]]]
     reputation: NotRequired[list[dict[str, Any]]]
+    tools: NotRequired[list[dict[str, str]]]
+    remote_install: NotRequired[bool]
+    installable: NotRequired[list[str]]
+    installs: NotRequired[list[dict[str, Any]]]
 
 
 class ClusterDetails(TypedDict):

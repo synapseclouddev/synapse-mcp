@@ -181,6 +181,10 @@ class Cluster:
         """Remove a machine for good. Its key is never admitted again."""
         await self._client.revoke(_node_key(key))
 
+    async def install(self, key: str, tool: str) -> None:
+        """Ask a machine to install one tool of the catalog. `nodes` shows how it goes."""
+        await self._client.install(_node_key(key), tool)
+
     async def send_project(self, folder: str | Path) -> SentProject:
         """Send a folder and return the `project` that `run` and `run_workflow` take.
 
@@ -357,7 +361,10 @@ class Cluster:
             known = {*node.get("labels", []), f"node:{node['name']}"}
             free = node["state"] in ("online", "busy") and node["shell"] and not node.get("drained")
 
-            if free and known.issuperset(labels) and not known.intersection(placement.avoid):
+            found = {tool["name"] for tool in node.get("tools", [])}
+            fits = known.issuperset(labels) and found.issuperset(placement.requires)
+
+            if free and fits and not known.intersection(placement.avoid):
                 able += 1
 
         return min(max(able, 1), MAX_PARTS)
