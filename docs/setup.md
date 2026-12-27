@@ -1,7 +1,7 @@
 # Set up an assistant
 
 > [!NOTE]
-> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `synapse-mcp login <address>`, or `SYNAPSE_URL`.
+> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `uvx synapsecloud-mcp login <address>`, or `SYNAPSE_URL`.
 
 Every guide needs [uv](https://docs.astral.sh/uv/) and a cluster. The files are in [`examples/`](../examples).
 
@@ -13,7 +13,7 @@ uvx synapsecloud-mcp login
 
 It signs in to `https://server.synapsecloud.dev`. For another server, add its address: `login http://127.0.0.1:7878`. To paste an admin token in place of the password, add `--token`; the prompt does not show it.
 
-The files of this guide then hold no token and no address. To create a cluster first, run `synapse token --server https://server.synapsecloud.dev --email you@example.com`.
+The files of this guide then hold no token and no address. To create a cluster first, run `synapse token --server http://127.0.0.1:7878 --email you@example.com`.
 
 - They run the published package `synapsecloud-mcp`. To use a clone, replace the arguments with `--from`, its absolute path and `synapse-mcp`.
 - A login is read when the server starts. After a new login, restart the assistant.

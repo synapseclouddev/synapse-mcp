@@ -1,19 +1,28 @@
 [project]
 name = "synapsecloud-mcp"
 version = "0.1.0"
-description = "Python library and MCP server that runs work on the machines of a Synapse cluster"
+description = "MCP server and Python library for distributed computing: run commands, containers, WebAssembly and workflows on your machines from Claude, ChatGPT and other assistants"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-keywords = ["mcp", "model-context-protocol", "synapse", "distributed-computing"]
+keywords = [
+  "mcp", "mcp-server", "model-context-protocol", "claude", "chatgpt", "ai-agents",
+  "distributed-computing", "cluster", "job-scheduler", "workflow", "webassembly", "synapse",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Framework :: AsyncIO",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Libraries :: Python Modules",
+  "Topic :: System :: Clustering",
+  "Topic :: System :: Distributed Computing",
   "Typing :: Typed",
 ]
 dependencies = [
@@ -29,6 +38,9 @@ synapse-mcp = "synapse_mcp.cli:main"
 synapsecloud-mcp = "synapse_mcp.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/synapseclouddev/synapse-mcp"
+Documentation = "https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md"
+Synapse = "https://github.com/synapseclouddev/synapse"
 Repository = "https://github.com/synapseclouddev/synapse-mcp"
 Issues = "https://github.com/synapseclouddev/synapse-mcp/issues"
 Changelog = "https://github.com/synapseclouddev/synapse-mcp/blob/main/CHANGELOG.md"

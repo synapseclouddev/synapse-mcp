@@ -3,26 +3,31 @@
 <h1 align="center">synapse-mcp</h1>
 
 <p align="center">
-  Python library and MCP server that runs work on the machines of a
+  <b>MCP server and Python library for distributed computing on your own machines.</b><br>
+  Let Claude, ChatGPT, Codex, Gemini, Cursor or VS Code run commands, containers, WebAssembly and workflows on a
   <a href="https://github.com/synapseclouddev/synapse">Synapse</a> cluster.
 </p>
 
 ---
 
-Ask in plain language, such as "run the tests on my Linux machine", and the assistant lists the machines of your cluster, runs commands, containers, WebAssembly modules and workflows, and reads their logs and results.
+Ask in plain language, such as "run the tests on my Linux machine". The assistant lists the machines of your cluster, sends the work and reads its logs and results.
+
+- **One cluster from the machines you have:** Linux, macOS and Windows, chosen by label, memory and CPU.
+- **Parallel and distributed jobs:** shell commands, containers, WebAssembly batches and workflows with shards.
+- **For assistants and for code:** 13 MCP tools and an asynchronous, typed Python client.
 
 > [!NOTE]
-> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `synapse-mcp login <address>`, or `SYNAPSE_URL`.
+> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `uvx synapsecloud-mcp login <address>`, or `SYNAPSE_URL`.
 
 > [!WARNING]
 > Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
 
-## Quick start
+## Install and sign in
 
-You need [uv](https://docs.astral.sh/uv/) and the admin token of a cluster. To create a cluster on the hosted server, run [`synapse token`](https://github.com/synapseclouddev/synapse/blob/master/docs/getting-started.md), which asks for a password and prints the token:
+You need [uv](https://docs.astral.sh/uv/) and the admin token of a cluster. To create a cluster on your server, run [`synapse token`](https://github.com/synapseclouddev/synapse/blob/master/docs/getting-started.md), which asks for a password and prints the token:
 
 ```bash
-synapse token --server https://server.synapsecloud.dev --email you@example.com
+synapse token --server http://127.0.0.1:7878 --email you@example.com
 ```
 
 Sign in once, with the email and password of the cluster:
@@ -46,17 +51,35 @@ The assistant starts this command for you.
 > [!IMPORTANT]
 > The package is `synapsecloud-mcp`. The package `synapse-mcp` on PyPI is an unrelated project of someone else: do not run it with your token.
 
-## Connect an assistant
+## Connect Claude, ChatGPT and other MCP clients
+
+Sign in first. For Claude Code, one command adds the server:
+
+```bash
+claude mcp add --scope user --transport stdio synapse -- uvx synapsecloud-mcp
+```
+
+Clients that take a JSON file use this:
+
+```json
+{
+  "mcpServers": {
+    "synapse": { "command": "uvx", "args": ["synapsecloud-mcp"] }
+  }
+}
+```
+
+ChatGPT connects only to remote servers, so its guide goes through the HTTP transport and a tunnel.
 
 | Assistant | Guide | File |
 |---|---|---|
-| Claude Code | [Guide](docs/setup.md#claude-code) | [`claude-code.json`](examples/claude-code.json) |
-| Claude Desktop | [Guide](docs/setup.md#claude-desktop) | [`claude-desktop.json`](examples/claude-desktop.json) |
-| OpenAI Codex CLI | [Guide](docs/setup.md#openai-codex-cli) | [`codex.toml`](examples/codex.toml) |
-| ChatGPT | [Guide](docs/setup.md#chatgpt) | [`chatgpt-tunnel.sh`](examples/chatgpt-tunnel.sh) |
-| Gemini CLI | [Guide](docs/setup.md#gemini-cli) | [`gemini-cli.json`](examples/gemini-cli.json) |
-| Cursor | [Guide](docs/setup.md#cursor) | [`cursor.json`](examples/cursor.json) |
-| VS Code | [Guide](docs/setup.md#vs-code) | [`vscode.json`](examples/vscode.json) |
+| Claude Code | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-code) | [`claude-code.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/claude-code.json) |
+| Claude Desktop | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-desktop) | [`claude-desktop.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/claude-desktop.json) |
+| OpenAI Codex CLI | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#openai-codex-cli) | [`codex.toml`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/codex.toml) |
+| ChatGPT | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#chatgpt) | [`chatgpt-tunnel.sh`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/chatgpt-tunnel.sh) |
+| Gemini CLI | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#gemini-cli) | [`gemini-cli.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/gemini-cli.json) |
+| Cursor | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#cursor) | [`cursor.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/cursor.json) |
+| VS Code | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#vs-code) | [`vscode.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/vscode.json) |
 
 ## Tools
 
@@ -136,7 +159,7 @@ The [Python SDK of Synapse](https://github.com/synapseclouddev/synapse/tree/mast
 
 ## Skills
 
-[`skills/`](skills) teaches an assistant to [run a job](skills/synapse-run-job/SKILL.md), [run a workflow](skills/synapse-run-workflow/SKILL.md) and [diagnose a failed job](skills/synapse-diagnose-job/SKILL.md). See [how to install them](docs/setup.md#skills).
+[`skills/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills) teaches an assistant to [run a job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-job/SKILL.md), [run a workflow](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-workflow/SKILL.md) and [diagnose a failed job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-diagnose-job/SKILL.md). See [how to install them](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#skills).
 
 ## Configuration
 
@@ -181,7 +204,7 @@ It has no TLS. To reach it from another machine, put a reverse proxy with TLS in
 
 ## Privacy
 
-See [PRIVACY.md](PRIVACY.md).
+See [PRIVACY.md](https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md).
 
 ## Development
 
@@ -199,8 +222,8 @@ The tests use a fake server. To also run a real one with an agent on this machin
 SYNAPSE_TEST_BINARY=/path/to/synapse SYNAPSE_TEST_MODULE=/path/to/image-resize.wasm poetry run pytest
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commits and branches, and [CHANGELOG.md](CHANGELOG.md) for what changed.
+See [CONTRIBUTING.md](https://github.com/synapseclouddev/synapse-mcp/blob/main/CONTRIBUTING.md) for commits and branches, and [CHANGELOG.md](https://github.com/synapseclouddev/synapse-mcp/blob/main/CHANGELOG.md) for what changed.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](https://github.com/synapseclouddev/synapse-mcp/blob/main/LICENSE)
