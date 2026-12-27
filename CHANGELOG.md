@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.0 — 2026-12-27
+
+### Features
+- accept the keys of applications, with their limits and their own history (#15) (#34)
+- show machine tools, accept requires and add nodes_install (#35) (#36)
+
+### Bug Fixes
+- run commands without an image by default, as before 0.8 (#15) (#37)
+
 ## v0.7.0 — 2026-12-27
 
 ### Breaking Changes
