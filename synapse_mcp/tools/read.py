@@ -13,7 +13,7 @@ from synapse_mcp.tools.common import READ, SAVE, TaskId, Wait
 HIDDEN = ("history", "reputation")
 
 
-def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
+def register(server: MCPServer, cluster: Cluster) -> None:
     @tool(server, "List machines", READ)
     async def list_nodes() -> dict[str, Any]:
         """List the machines of the cluster with their system, labels, memory, state and current use.
@@ -75,6 +75,18 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         except UnicodeDecodeError:
             return {**answer, "encoding": "base64", "content": base64.b64encode(content).decode()}
 
+    @tool(server, "Read a workflow", READ)
+    async def get_workflow(workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the state of a workflow and of each stage, with the reason it waits or failed."""
+        return dict(await cluster.workflow(workflow_id, wait=wait_secs))
+
+    @tool(server, "List workflows", READ)
+    async def list_workflows() -> dict[str, Any]:
+        """List the most recent workflows."""
+        return {"workflows": await cluster.workflows()}
+
+
+def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Save an output file", SAVE)
     async def save_task_output(
         task_id: TaskId,
@@ -86,13 +98,3 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         saved = await anyio.to_thread.run_sync(files.write, path, content)
 
         return {"task_id": task_id, "name": name, "size": len(content), "path": str(saved)}
-
-    @tool(server, "Read a workflow", READ)
-    async def get_workflow(workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Read the state of a workflow and of each stage, with the reason it waits or failed."""
-        return dict(await cluster.workflow(workflow_id, wait=wait_secs))
-
-    @tool(server, "List workflows", READ)
-    async def list_workflows() -> dict[str, Any]:
-        """List the most recent workflows."""
-        return {"workflows": await cluster.workflows()}

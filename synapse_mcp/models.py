@@ -81,13 +81,15 @@ class Stage(Placement):
 
 
 class Source(BaseModel):
-    """Bytes sent as text, as base64 or as a file of SYNAPSE_MCP_FILES."""
+    """Bytes sent as text, as base64 or as a file of the directory of this server, when it has one."""
 
     model_config = ConfigDict(extra="forbid")
 
     text: str | None = None
     base64: str | None = None
-    path: str | None = Field(default=None, description="Path inside the SYNAPSE_MCP_FILES directory")
+    path: str | None = Field(
+        default=None, description="Path inside the SYNAPSE_MCP_FILES directory. The hosted server has none"
+    )
 
 
 class InputFile(Source):

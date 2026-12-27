@@ -66,7 +66,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         """Run a WebAssembly module on input files, in a sandbox without network.
 
         The module reads /in and writes /out. Returns the job, whose tasks list their output files. Read
-        them with get_task_output or save_task_output.
+        them with get_task_output.
         """
         items = inputs or []
 

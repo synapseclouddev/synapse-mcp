@@ -1,0 +1,127 @@
+import logging
+
+import httpx2
+import uvicorn
+from mcp.server.auth.handlers.revoke import RevocationHandler
+from mcp.server.auth.handlers.token import TokenHandler
+from mcp.server.auth.middleware.client_auth import ClientAuthenticator
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.transport_security import RequestBodyLimitMiddleware, TransportSecuritySettings
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route, request_response
+
+from synapse_mcp import __version__
+from synapse_mcp.client import Client
+from synapse_mcp.config import OAuthConfig
+from synapse_mcp.errors import SynapseError
+from synapse_mcp.files import Files
+from synapse_mcp.http import LOOPBACK
+from synapse_mcp.oauth.authorize import Authorize
+from synapse_mcp.oauth.clients import SCOPE, Clients
+from synapse_mcp.oauth.grants import Grants
+from synapse_mcp.oauth.session import SessionCluster
+from synapse_mcp.server import create_server
+
+DOCUMENTATION = "https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md"
+ORIGINS = ("https://claude.ai", "https://claude.com")
+MAX_FORM = 64 << 10
+
+
+def create_app(
+    config: OAuthConfig,
+    synapse: httpx2.AsyncBaseTransport | None = None,
+    documents: httpx2.AsyncBaseTransport | None = None,
+) -> Starlette:
+    """`synapse` and `documents` replace the network to the Synapse server and to the clients."""
+
+    async def end(session: str) -> None:
+        client = Client(config.url, session, synapse)
+
+        try:
+            await client.sign_out()
+
+        except SynapseError:
+            logging.getLogger(__name__).warning("a revoked session could not be ended on the server")
+
+        finally:
+            await client.aclose()
+
+    grants = Grants(Clients(config.clients, documents), config.resource, end)
+    authorize = Authorize(grants, config.issuer, config.resource, config.url, synapse)
+    authenticator = ClientAuthenticator(grants)
+
+    server = create_server(
+        SessionCluster(config.url, grants, synapse),
+        Files(None),
+        token_verifier=grants,
+        auth=AuthSettings.model_validate(
+            {
+                "issuer_url": config.issuer,
+                "resource_server_url": config.resource,
+                "required_scopes": [SCOPE],
+                "scopes_supported": [SCOPE],
+                "validate_token_resource": True,
+            }
+        ),
+    )
+
+    names = (*LOOPBACK, httpx2.URL(config.issuer).host)
+
+    app = server.streamable_http_app(
+        host=config.host,
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(
+            allowed_hosts=[host for name in names for host in (name, f"{name}:*")],
+            allowed_origins=list(ORIGINS),
+        ),
+    )
+
+    metadata = {
+        "issuer": config.issuer,
+        "authorization_endpoint": f"{config.issuer}/authorize",
+        "token_endpoint": f"{config.issuer}/token",
+        "revocation_endpoint": f"{config.issuer}/revoke",
+        "scopes_supported": [SCOPE],
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "revocation_endpoint_auth_methods_supported": ["none"],
+        "code_challenge_methods_supported": ["S256"],
+        "client_id_metadata_document_supported": True,
+        "authorization_response_iss_parameter_supported": True,
+        "service_documentation": DOCUMENTATION,
+    }
+
+    async def describe(_: Request) -> JSONResponse:
+        return JSONResponse(metadata)
+
+    async def about(_: Request) -> JSONResponse:
+        return JSONResponse({"service": "synapse-mcp", "version": __version__, "mcp": config.resource})
+
+    handlers = (
+        ("/authorize", authorize.handle, ["GET", "POST"]),
+        ("/token", TokenHandler(grants, authenticator).handle, ["POST"]),
+        ("/revoke", RevocationHandler(grants, authenticator).handle, ["POST"]),
+        ("/.well-known/oauth-authorization-server", describe, ["GET"]),
+        ("/", about, ["GET"]),
+    )
+
+    for path, handler, methods in handlers:
+        endpoint = RequestBodyLimitMiddleware(request_response(handler), MAX_FORM)
+        app.router.routes.append(Route(path, endpoint=endpoint, methods=methods))
+
+    return app
+
+
+def serve(config: OAuthConfig) -> None:
+    uvicorn.run(
+        create_app(config),
+        host=config.host,
+        port=config.port,
+        log_level="warning",
+        proxy_headers=False,
+        server_header=False,
+    )
