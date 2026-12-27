@@ -42,7 +42,7 @@ def test_skill_has_a_header(path: Path) -> None:
 def test_manifests_name_the_packaged_version() -> None:
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     files = (
-        ".claude-plugin/plugin.json",
+        "plugin/.claude-plugin/plugin.json",
         ".claude-plugin/marketplace.json",
         "server.json",
         "gemini-extension.json",
@@ -54,3 +54,14 @@ def test_manifests_name_the_packaged_version() -> None:
 
         assert f'"version": "{version}"' in text
         assert set(re.findall(r"synapsecloud-mcp==([0-9.]+)", text)) <= {version}
+
+
+def test_the_plugin_holds_the_same_skills_and_the_hosted_server() -> None:
+    plugin = ROOT / "plugin"
+    manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_text())
+    skills = {path.parent.name: path.read_text() for path in (plugin / "skills").glob("*/SKILL.md")}
+
+    assert skills == {path.name: (path / "SKILL.md").read_text() for path in SKILLS}
+    assert manifest["mcpServers"] == {"synapse": {"type": "http", "url": "https://mcp.synapsecloud.dev/mcp"}}
+    assert (plugin / "LICENSE").read_text() == (ROOT / "LICENSE").read_text()
+    assert not [path for path in plugin.rglob("*") if path.is_symlink()]
