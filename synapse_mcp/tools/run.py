@@ -14,8 +14,10 @@ from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.models import (
     ARTIFACTS,
+    CACHE,
     PATCH,
     Artifacts,
+    CacheName,
     Command,
     InputFile,
     Module,
@@ -23,6 +25,7 @@ from synapse_mcp.models import (
     Source,
     Stage,
 )
+from synapse_mcp.testing import Runner
 from synapse_mcp.tools import tool
 from synapse_mcp.tools.common import CANCEL, RUN, Folder, Project, RequestKey, Timeout, Wait, WaitForNode
 from synapse_mcp.types import SentProject
@@ -41,6 +44,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         project: Project = None,
         artifacts: Annotated[Artifacts | None, Field(description=ARTIFACTS)] = None,
         return_patch: Annotated[bool, Field(description=PATCH)] = False,
+        cache: Annotated[CacheName | None, Field(description=CACHE)] = None,
         timeout_secs: Timeout = 3600,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
@@ -68,6 +72,72 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 project=sent["project"] if sent else project,
                 artifacts=artifacts or (),
                 return_patch=return_patch,
+                cache=cache,
+                request_key=request_key,
+                wait=wait_secs,
+                progress=context.report_progress,
+            ),
+        )
+
+    @tool(server, "Run tests in parallel", RUN)
+    async def run_tests(
+        context: Context,
+        runner: Annotated[
+            Runner,
+            Field(
+                description="pytest splits by file; nextest, jest and vitest split themselves. custom runs your "
+                "command, which reads SYNAPSE_SHARD, from 1, and SYNAPSE_SHARDS, and may write a JUnit report to "
+                "synapse-report.xml"
+            ),
+        ] = "pytest",
+        command: Annotated[
+            Command | None,
+            Field(description="How to start the runner, such as `uv run pytest -q`. Its options are added"),
+        ] = None,
+        setup: Annotated[
+            Command | None, Field(description="Runs first in each part, such as `pip install -e .[test]`")
+        ] = None,
+        paths: Annotated[
+            list[str] | None, Field(description="pytest only: files and folders to test. Default: all")
+        ] = None,
+        parts: Annotated[
+            int | None, Field(ge=1, le=100, description="Default: one for each machine that can take one")
+        ] = None,
+        placement: Placement | None = None,
+        image: Annotated[str | None, Field(description="Container image to run the tests in")] = None,
+        env: Annotated[dict[str, str] | None, Field(description="Environment variables")] = None,
+        folder: Folder = None,
+        project: Project = None,
+        artifacts: Annotated[Artifacts | None, Field(description=ARTIFACTS)] = None,
+        cache: Annotated[CacheName | None, Field(description=CACHE)] = None,
+        timeout_secs: Timeout = 3600,
+        wait_for_node: WaitForNode = False,
+        request_key: RequestKey = None,
+        wait_secs: Wait = 0,
+    ) -> dict[str, Any]:
+        """Split a test suite over the machines of the cluster and join the results.
+
+        Each part starts in its own copy of the project folder, without a sandbox. Returns the job at once:
+        follow it with get_test_results, which gives the counts and the failures of all the parts.
+        """
+        sent = await send_folder(cluster, files, folder, project)
+
+        return with_sent(
+            sent,
+            await cluster.run_tests(
+                runner,
+                command=command,
+                setup=setup,
+                paths=paths or (),
+                parts=parts,
+                project=sent["project"] if sent else project,
+                image=image,
+                env=env,
+                placement=placement,
+                artifacts=artifacts or (),
+                cache=cache,
+                timeout_secs=timeout_secs,
+                wait_for_node=wait_for_node,
                 request_key=request_key,
                 wait=wait_secs,
                 progress=context.report_progress,
@@ -136,7 +206,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         """Run shell or container commands as stages that depend on each other.
 
         Each stage starts in a new copy of the project folder, or in an empty directory, maybe on another
-        machine, and files do not pass between stages. Returns the workflow. Once a stage starts, its job_id
+        machine. A stage gets the files of an earlier one with files_from. Returns the workflow. Once a stage starts, its job_id
         gives its tasks and logs.
         """
         sent = await send_folder(cluster, files, folder, project)

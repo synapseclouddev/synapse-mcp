@@ -93,6 +93,7 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | Tool | What it does | Marked as |
 |---|---|---|
 | `run_command` | Runs a shell command, or one in a container, on one machine | Destructive |
+| `run_tests` | Splits a test suite over the machines | Destructive |
 | `run_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
 | `run_workflow` | Runs stages that depend on each other, with shards | Destructive |
 | `cancel_job`, `cancel_workflow` | Stops the work and kills its commands | Destructive |
@@ -103,6 +104,7 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `get_cluster` | Address, owner, use and limits of the cluster | Read only |
 | `add_machine` | Commands that add a machine | Read only |
 | `list_jobs`, `get_job` | Jobs and their tasks | Read only |
+| `get_test_results` | Counts and failures of a test suite, joined from all its parts | Read only |
 | `get_task` | Events of a task, and what each machine lacks to run it | Read only |
 | `get_task_log` | Log of a command, also while it runs | Read only |
 | `get_task_output` | A result as text or base64, up to 1 MiB | Read only |
@@ -114,7 +116,7 @@ The marks are hints: the assistant decides whether to ask you before a call.
 
 ## Project folders
 
-A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.12 on the server and on the machine.
+A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.13 on the server and on the machine.
 
 Name the folders that may be sent, in the environment of the server:
 
@@ -148,7 +150,24 @@ uvx synapsecloud-mcp push /path/to/project
 - **Failures come with their errors.** `get_job` adds the lines around the errors of the first tasks that failed, and `get_task_log` takes `errors_only`.
 - **A log is read once.** Pass the `end` of an answer as `start` to get only what is new.
 
-They need Synapse 0.13 on the server. An older one ignores `request_key` and returns the last lines of the log.
+They need Synapse 0.14 on the server. An older one ignores `request_key` and returns the last lines of the log.
+
+## Tests on many machines
+
+"Run the tests of this project in parallel" makes the assistant call `run_tests` with your folder. It makes one part for each machine that can take one, or as many as `parts` says, and `get_test_results` joins their reports: the counts, and each failure with its message and the task that has its log.
+
+| `runner` | How the suite is split | Command, unless you give one |
+|---|---|---|
+| `pytest` | By file: each part gets every n-th `test_*.py` or `*_test.py` | `python -m pytest` |
+| `nextest` | By test, with `--partition` of [cargo-nextest](https://nexte.st) | `cargo nextest run` |
+| `jest`, `vitest` | By file, with their own `--shard` | `npx jest`, `npx vitest run` |
+| `custom` | By your command, from `SYNAPSE_SHARD`, which starts at 1, and `SYNAPSE_SHARDS`. It may write a JUnit report to `synapse-report.xml` | none |
+
+- **`setup`** runs before the tests in each part, such as `pip install -e .[test]`. The runner must be on the machine, or in the `image`.
+- **`cache`** names a folder that stays on each machine, so the next run does not download the dependencies again. `run_command` and the stages of `run_workflow` take it too. The path is in `SYNAPSE_CACHE`.
+- **A stage reads the files of an earlier one** with `files_from`: they are in `needs/<stage>/<shard>/`.
+
+They need Synapse 0.15 on the server and on the machines.
 
 ## Machines
 

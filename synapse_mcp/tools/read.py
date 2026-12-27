@@ -88,6 +88,15 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
         return dict(chunk)
 
+    @tool(server, "Read test results", READ)
+    async def get_test_results(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Join the reports of a job of run_tests: counts, and the failures with the task of each.
+
+        While parts still run, `results` covers those that ended. A part in parts_without_report failed before
+        its tests ended: read its log with get_task_log and errors_only.
+        """
+        return dict(await cluster.test_results(job_id, wait=wait_secs, progress=context.report_progress))
+
     @tool(server, "Read an output file", READ)
     async def get_task_output(
         task_id: TaskId,
