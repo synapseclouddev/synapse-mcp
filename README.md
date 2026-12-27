@@ -114,7 +114,7 @@ The marks are hints: the assistant decides whether to ask you before a call.
 
 ## Project folders
 
-A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.12 on the server and on the machine.
+A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.13 on the server and on the machine.
 
 Name the folders that may be sent, in the environment of the server:
 
