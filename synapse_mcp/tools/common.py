@@ -36,7 +36,10 @@ Place = Annotated[
 ]
 Image = Annotated[
     str | None,
-    Field(description="Container image to run in, on a machine with Docker. Default: the machine itself"),
+    Field(
+        description="Container image to run in, on a machine with Docker. Default: the machine itself. "
+        "A key or a machine can accept only commands with an image"
+    ),
 ]
 Shell = Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")]
 Env = Annotated[dict[str, str] | None, Field(description="Environment variables of the command")]

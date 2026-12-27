@@ -54,19 +54,20 @@ def sign_in(
 
     content = f"""
 <h1>Connect {escape(application)} to your Synapse cluster</h1>
-<p>Enter the admin token of your cluster. Then you go back to <strong>{escape(host)}</strong>.</p>
+<p>Enter the admin token of your cluster, or the key of an application. Then you go back to <strong>{escape(host)}</strong>.</p>
 <p class="note"><strong>{escape(application)}</strong> will be able to run commands on your machines without a
-sandbox, read results and manage or remove machines. Continue only if you started this.</p>
+sandbox, read results and, with the admin token, manage or remove machines. Continue only if you started this.</p>
 {local}
 {f'<p class="error" role="alert">{escape(error)}</p>' if error else ""}
 <form method="post" action="/authorize">
 {hidden}
-<label>Admin token <input type="password" name="token" autocomplete="off" maxlength="512" required
+<label>Token or key <input type="password" name="token" autocomplete="off" maxlength="512" required
 autofocus></label>
 <button class="main" name="action" value="allow">Sign in and allow</button>
 <button name="action" value="cancel" formnovalidate>Cancel</button>
 </form>
-<p class="soft">This server uses the token once, to open a session of 7 days, and does not keep it.
+<p class="soft">This server uses the admin token once, to open a session of 7 days, and does not
+keep it. It keeps the key of an application in memory for 7 days at most.
 {escape(application)} never receives it.</p>"""
 
     return _page("Sign in to Synapse", content, status, f"{parts.scheme}://{parts.netloc}")

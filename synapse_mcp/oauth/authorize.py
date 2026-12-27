@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from synapse_mcp.account import SESSION_PREFIX
 from synapse_mcp.client import Client
-from synapse_mcp.config import OAuthConfig, check_token, refuse_join
+from synapse_mcp.config import KEY_PREFIX, OAuthConfig, check_token, refuse_join
 from synapse_mcp.errors import ConfigError, ServerError, SynapseError
 from synapse_mcp.oauth import page
 from synapse_mcp.oauth.clients import SCOPE, allows_redirect
@@ -227,7 +227,9 @@ class Authorize:
 
         except ConfigError:
             return self._again(
-                asked, "Enter the admin token of the cluster, which is not the join token.", 400
+                asked,
+                "Enter the admin token of the cluster or the key of an application, not the join token.",
+                400,
             )
 
         if not self._tokens.take(network(visitor(request))):
@@ -250,11 +252,19 @@ class Authorize:
         return self._grant(asked, session)
 
     async def _exchange(self, token: str) -> str:
-        """Opens a session with the token of the cluster, which is not needed after that."""
+        """Opens a session with the token of the cluster, which is not needed after that.
+
+        The key of an application has no sessions: it is used itself, until the owner revokes it.
+        """
         secret = secrets.token_urlsafe(32)
         client = Client(self._config.url, token, self._transport)
 
         try:
+            if token.startswith(KEY_PREFIX):
+                await client.info()
+
+                return token
+
             code = await client.share_session(_digest(secret))
 
         finally:

@@ -13,6 +13,7 @@ DEFAULT_DASHBOARD = "https://app.synapsecloud.dev"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 JOIN_PREFIX = "syn_join_"
+KEY_PREFIX = "syn_key_"
 MIN_HTTP_TOKEN = 32
 CLIENTS = (
     "https://claude.ai/oauth/mcp-oauth-client-metadata",
@@ -63,13 +64,11 @@ class OAuthConfig:
 def read_config(env: Mapping[str, str], load: Callable[[], Credentials | None] = lambda: None) -> Config:
     login = read_login(env, load)
 
-    show = env.get("SYNAPSE_MCP_SHOW_JOIN_TOKEN", "").strip() == "1"
-
     return Config(
         url=login.url,
         token=login.token,
         files=_files(env),
-        show_join_token=show,
+        show_join_token=_on(env, "SYNAPSE_MCP_SHOW_JOIN_TOKEN"),
         projects=_projects(env),
     )
 
@@ -102,7 +101,9 @@ def read_login(env: Mapping[str, str], load: Callable[[], Credentials | None] = 
 
 def refuse_join(token: str) -> str:
     if token.startswith(JOIN_PREFIX):
-        raise ConfigError("this is a join token: use the admin token of the cluster")
+        raise ConfigError(
+            "this is a join token: use the admin token of the cluster or the key of an application"
+        )
 
     return token
 
@@ -186,6 +187,10 @@ def _private(host: str) -> bool:
 
     except ValueError:
         return False
+
+
+def _on(env: Mapping[str, str], name: str) -> bool:
+    return env.get(name, "").strip() == "1"
 
 
 def _list(env: Mapping[str, str], name: str) -> tuple[str, ...]:
