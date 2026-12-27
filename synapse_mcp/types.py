@@ -1,0 +1,112 @@
+"""The shape of what the server answers."""
+
+from typing import Any, NotRequired, TypedDict
+
+
+class Node(TypedDict):
+    agent_id: str
+    name: str
+    os: str
+    arch: str
+    cpus: int
+    memory_mb: int
+    state: str
+    running: int
+    completed: int
+    last_seen_secs: int
+    shell: bool
+    labels: list[str]
+    drained: bool
+    key: str
+    taints: NotRequired[list[str]]
+    on_battery: NotRequired[bool]
+    usage: NotRequired[dict[str, Any]]
+    history: NotRequired[list[dict[str, Any]]]
+    reputation: NotRequired[list[dict[str, Any]]]
+
+
+class Task(TypedDict):
+    task_id: int
+    status: str
+    attempts: int
+    agent: str | None
+    elapsed_ms: int | None
+    outcome: str | None
+    outputs: list[str]
+    log: bool
+    quarantined: bool
+
+
+class TaskDetail(Task):
+    events: list[dict[str, Any]]
+    nodes: list[dict[str, Any]]
+
+
+class LogChunk(TypedDict):
+    start: int
+    end: int
+    first: int
+    text: str
+
+
+class Job(TypedDict):
+    job_id: str
+    total: int
+    staging: int
+    pending: int
+    running: int
+    done: int
+    failed: int
+    tasks: list[Task]
+    finished: bool
+    log: NotRequired[LogChunk]
+    module_sha: NotRequired[str]
+
+
+class JobSummary(TypedDict):
+    id: str
+    status: str
+    total: int
+    completed: int
+    running: int
+    failed: int
+    queued: int
+    created_ms: int
+    started_ms: int | None
+    finished_ms: int | None
+
+
+class JobPage(TypedDict):
+    items: list[JobSummary]
+    next_cursor: str | None
+    total: int
+    newer: int
+    now: int
+
+
+class StageState(TypedDict):
+    name: str
+    state: str
+    needs: list[str]
+    shards: int
+    reason: NotRequired[str | None]
+    job_id: NotRequired[str | None]
+
+
+class Workflow(TypedDict):
+    id: str
+    status: str
+    created_ms: int
+    finished_ms: int | None
+    now: int
+    stages: list[StageState]
+    finished: bool
+
+
+class WorkflowSummary(TypedDict):
+    id: str
+    status: str
+    created_ms: int
+    finished_ms: int | None
+    stages: int
+    settled: int

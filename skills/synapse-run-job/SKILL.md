@@ -1,0 +1,31 @@
+---
+name: synapse-run-job
+description: Runs one shell command, container or WebAssembly module on the machines of a Synapse cluster and brings back its log and files. Use when the user asks to run something on their machines, nodes or cluster. Not for several steps that depend on each other.
+---
+
+# Run a job on Synapse
+
+1. Call `list_nodes`. Use machines in state `online` or `busy` that are not `drained`. Commands need `shell: true`, and an `image` needs the label `docker`.
+2. Pick the tool:
+   - `run_command` for a shell command, or a command in a container with `image`.
+   - `run_wasm` for a `wasm32-wasip1` module that reads `/in` and writes `/out`.
+   - `run_workflow` with one stage when the work is long, because only workflows can be cancelled.
+3. Commands have no sandbox. Show the user the exact command and the machines it may reach, and wait for a yes. Say so when the command deletes, installs, publishes or changes settings.
+4. Choose the machine with `placement`: `runs_on: ["linux"]`, or `["node:office-mac"]` for one by name. Reserve `memory_mb` for heavy work.
+5. Send it once. If `finished` is false, call `get_job` with `wait_secs: 30` until it ends. Never send it again to check it.
+6. Report the result: `done` and `failed`, the machine, and the lines of the log that matter. If it failed, use the skill `synapse-diagnose-job`.
+
+## Rules
+
+- When the server says the token is wrong or the session ended, the user signs in with `synapse-mcp login` in a terminal. Never ask for a password or a token in the chat.
+- A command starts in an empty directory that is deleted at the end. Make it fetch what it needs, and print or upload what it produces.
+- Ask for `retries` only when the command can safely run twice.
+- Do not put secrets in `command` or `env`: the operator of the server can read them.
+- When a call that sends work ends with `cannot reach`, the work may have started. Check `list_jobs` before you send it again.
+
+## WebAssembly inputs and outputs
+
+- Give each input a `name` and one of `text`, `base64` or `path`. A `path` is inside the directory of `SYNAPSE_MCP_FILES`.
+- Set `batch_size` to spread many inputs over machines.
+- Keep the `module_sha` of the answer and pass it as `module: {"sha": ...}` to use the module again.
+- Each task lists its `outputs`. Read a small one with `get_task_output` and keep a large one with `save_task_output`.

@@ -1,0 +1,28 @@
+name: Setup Poetry
+description: Python, Poetry and the dependencies of the project
+
+inputs:
+  python-version:
+    description: Python version to use
+    required: true
+  install-deps:
+    description: Dependency groups to install
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Poetry
+      shell: bash
+      run: pipx install --python "$(which python)" poetry==2.5.3
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        GROUPS_TO_INSTALL: ${{ inputs.install-deps }}
+      run: poetry install --with "$GROUPS_TO_INSTALL" --no-interaction --no-ansi

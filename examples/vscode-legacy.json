@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "synapse": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["synapsecloud-mcp"]
+    }
+  }
+}

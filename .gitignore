@@ -12,3 +12,16 @@ Thumbs.db
 
 # Platform
 .ap-build/
+
+# Python and keys
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+*.pem
+*.key
+*.p12
+*.pfx

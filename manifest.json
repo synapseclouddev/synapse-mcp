@@ -1,0 +1,32 @@
+{
+  "manifest_version": "0.3",
+  "name": "synapse-mcp",
+  "display_name": "Synapse",
+  "version": "0.1.0",
+  "description": "Run work on the machines of a Synapse cluster: commands, containers, WebAssembly and workflows.",
+  "author": {
+    "name": "Synapse Cloud",
+    "url": "https://github.com/synapseclouddev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/synapseclouddev/synapse-mcp"
+  },
+  "license": "Apache-2.0",
+  "icon": "assets/icon.png",
+  "server": {
+    "type": "python",
+    "entry_point": "synapse_mcp/__main__.py",
+    "mcp_config": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "synapsecloud-mcp==0.1.0",
+        "synapse-mcp"
+      ]
+    }
+  },
+  "privacy_policies": [
+    "https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "synapse": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["synapsecloud-mcp"],
+      "env": {
+        "SYNAPSE_URL": "${SYNAPSE_URL:-}",
+        "SYNAPSE_TOKEN": "${SYNAPSE_TOKEN:-}"
+      },
+      "tools": ["*"]
+    }
+  }
+}

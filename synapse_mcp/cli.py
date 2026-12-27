@@ -1,0 +1,50 @@
+import argparse
+import os
+import sys
+
+from synapse_mcp import __version__, account
+from synapse_mcp.cluster import Cluster
+from synapse_mcp.config import read_config, read_http_config
+from synapse_mcp.errors import ConfigError
+from synapse_mcp.files import Files
+from synapse_mcp.http import serve
+from synapse_mcp.server import create_server
+from synapse_mcp.store import Store
+
+
+def main() -> None:
+    if sys.argv[1:2] in (["login"], ["logout"]):
+        account.run(sys.argv[1:])
+
+        return
+
+    parser = argparse.ArgumentParser(
+        prog="synapse-mcp",
+        description="MCP server for a Synapse cluster. Sign in with `synapse-mcp login [url]`, "
+        "or set SYNAPSE_URL and SYNAPSE_TOKEN.",
+    )
+    parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    parser.add_argument("--host", help="address of the http transport, 127.0.0.1 by default")
+    parser.add_argument("--port", type=int, help="port of the http transport, 8765 by default")
+    parser.add_argument("--version", action="version", version=__version__)
+
+    options = parser.parse_args()
+
+    try:
+        config = read_config(os.environ, Store(os.environ).load)
+        http = None
+
+        if options.transport == "http":
+            http = read_http_config(os.environ, options.host, options.port, config.token)
+
+    except ConfigError as error:
+        print(f"synapse-mcp: {error}", file=sys.stderr)
+        sys.exit(2)
+
+    server = create_server(Cluster(config.url, config.token), Files(config.files))
+
+    if http:
+        serve(server, http)
+
+    else:
+        server.run("stdio")

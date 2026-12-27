@@ -1,0 +1,216 @@
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+from mcp import Client, StdioServerParameters
+
+BINARY = os.environ.get("SYNAPSE_TEST_BINARY", "")
+MODULE = os.environ.get("SYNAPSE_TEST_MODULE", "")
+
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.skipif(not BINARY, reason="SYNAPSE_TEST_BINARY names no synapse program"),
+]
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+
+        return int(probe.getsockname()[1])
+
+
+def until_ready(url: str, headers: dict[str, str] | None = None) -> Any:
+    for _ in range(300):
+        try:
+            response = httpx2.get(url, headers=headers or {})
+
+            if response.is_success and response.json():
+                return response.json()
+
+        except httpx2.HTTPError:
+            pass
+
+        time.sleep(0.1)
+
+    raise AssertionError(f"{url} did not start")
+
+
+def image() -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)
+    pixels = zlib.compress((b"\0" + b"\x20\x40\x60" * 64) * 64)
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
+
+
+@pytest.fixture(scope="module")
+def cluster(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]]:
+    home = tmp_path_factory.mktemp("home")
+    files = tmp_path_factory.mktemp("files")
+    url = f"http://127.0.0.1:{free_port()}"
+    admin = "syn_admin_" + os.urandom(32).hex()
+    headers = {"Authorization": f"Bearer {admin}"}
+    env = {"HOME": str(home), "PATH": os.environ["PATH"]}
+
+    processes = [
+        subprocess.Popen(
+            [BINARY, "server", "--bind", url.removeprefix("http://"), "--state", "memory"],
+            env=env,
+            stdout=subprocess.DEVNULL,
+        )
+    ]
+
+    try:
+        until_ready(url)
+
+        login = {"email": "test@example.com", "password": os.urandom(16).hex()}
+        created = httpx2.post(f"{url}/v1/cluster", json=login, headers=headers).raise_for_status().json()
+
+        processes.append(
+            subprocess.Popen(
+                [BINARY, "agent", "--server", url, "--name", "live", "--key-file", str(home / "node.key")],
+                env={**env, "SYNAPSE_TOKEN": created["join_token"]},
+                stdout=subprocess.DEVNULL,
+            )
+        )
+        until_ready(f"{url}/v1/nodes", headers)
+
+        yield {
+            "SYNAPSE_URL": url,
+            "SYNAPSE_TOKEN": admin,
+            "SYNAPSE_MCP_FILES": str(files),
+            "PATH": env["PATH"],
+        }
+
+    finally:
+        for process in reversed(processes):
+            process.terminate()
+            process.wait(10)
+
+
+async def call(client: Client, tool: str, /, **arguments: Any) -> dict[str, Any]:
+    result = await client.call_tool(tool, arguments)
+
+    assert not result.is_error, result.content
+    assert isinstance(result.structured_content, dict)
+
+    return result.structured_content
+
+
+def stdio(cluster: dict[str, str]) -> Client:
+    return Client(StdioServerParameters(command=sys.executable, args=["-m", "synapse_mcp"], env=cluster))
+
+
+async def test_command_over_stdio(cluster: dict[str, str]) -> None:
+    async with stdio(cluster) as client:
+        nodes = (await call(client, "list_nodes"))["nodes"]
+        answer = await call(
+            client, "run_command", command='echo "hello $WHO"', env={"WHO": "live"}, wait_secs=30
+        )
+        failed = await call(client, "run_command", command="echo broken; exit 3", wait_secs=30)
+        task = await call(client, "get_task", task_id=failed["tasks"][0]["task_id"])
+        jobs = await call(client, "list_jobs")
+
+    assert [node["name"] for node in nodes] == ["live"]
+    assert (answer["done"], answer["log"]["text"].strip()) == (1, "hello live")
+    assert (failed["failed"], failed["log"]["text"].strip()) == (1, "broken")
+    assert "failed" in [event["kind"] for event in task["events"]]
+    assert jobs["total"] == 2
+    assert cluster["SYNAPSE_TOKEN"] not in json.dumps([nodes, answer, failed, task, jobs])
+
+
+async def test_workflow_over_stdio(cluster: dict[str, str]) -> None:
+    stages = [
+        {"name": "build", "command": "echo shard $SYNAPSE_SHARD", "shards": 2},
+        {"name": "after", "command": "echo after", "needs": ["build"]},
+    ]
+
+    async with stdio(cluster) as client:
+        answer = await call(client, "run_workflow", stages=stages, wait_secs=40)
+        job = await call(client, "get_job", job_id=answer["stages"][1]["job_id"])
+        log = await call(client, "get_task_log", job_id=job["job_id"], task_id=job["tasks"][0]["task_id"])
+
+        long = await call(client, "run_workflow", stages=[{"name": "long", "command": "sleep 300"}])
+        cancelled = await call(client, "cancel_workflow", workflow_id=long["id"])
+
+    assert answer["status"] == "done"
+    assert log["text"].strip() == "after"
+    assert cancelled["status"] == "cancelled"
+
+
+@pytest.mark.skipif(not MODULE, reason="SYNAPSE_TEST_MODULE names no image-resize module")
+async def test_wasm_over_stdio(cluster: dict[str, str]) -> None:
+    files = Path(cluster["SYNAPSE_MCP_FILES"])
+
+    (files / "task.wasm").write_bytes(Path(MODULE).read_bytes())
+    (files / "one.png").write_bytes(image())
+
+    async with stdio(cluster) as client:
+        answer = await call(
+            client,
+            "run_wasm",
+            module={"path": "task.wasm"},
+            inputs=[{"name": "one.png", "path": "one.png"}],
+            args=["/in", "/out", "16"],
+            wait_secs=45,
+        )
+        task = answer["tasks"][0]
+
+        await call(
+            client, "save_task_output", task_id=task["task_id"], name=task["outputs"][0], path="small/one.png"
+        )
+
+    assert answer["done"] == 1
+    assert (files / "small/one.png").read_bytes().startswith(b"\x89PNG")
+
+
+async def test_command_over_http(cluster: dict[str, str]) -> None:
+    port = free_port()
+    gate = os.urandom(32).hex()
+
+    process = subprocess.Popen(
+        [sys.executable, "-m", "synapse_mcp", "--transport", "http", "--port", str(port)],
+        env={**cluster, "SYNAPSE_MCP_TOKEN": gate},
+    )
+    url = f"http://127.0.0.1:{port}/mcp"
+
+    try:
+        for _ in range(100):
+            try:
+                assert httpx2.post(url).status_code == 401
+                break
+
+            except httpx2.ConnectError:
+                time.sleep(0.1)
+
+        async with Client(url, auth=Bearer(gate)) as client:
+            answer = await call(client, "run_command", command="echo over http", wait_secs=30)
+
+        assert answer["log"]["text"].strip() == "over http"
+
+    finally:
+        process.terminate()
+        process.wait(10)
+
+
+class Bearer(httpx2.Auth):
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def auth_flow(self, request: httpx2.Request) -> Any:
+        request.headers["Authorization"] = f"Bearer {self._token}"
+
+        yield request

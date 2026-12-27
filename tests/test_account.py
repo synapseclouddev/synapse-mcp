@@ -1,0 +1,135 @@
+import json
+import stat
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from synapse_mcp import account
+from synapse_mcp.config import read_config, read_http_config
+from synapse_mcp.errors import ConfigError, ServerError
+from synapse_mcp.store import Credentials, Store
+from tests.keychain import MemoryKeychain
+
+ADMIN = "syn_admin_" + "a" * 64
+SESSION = "syn_session_" + "b" * 64
+PASSWORD = "correct horse battery"
+LOCAL = "http://127.0.0.1:7878"
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+    return Store({"HOME": str(tmp_path)})
+
+
+class Server:
+    def __init__(self, status: int = 200, text: str = "") -> None:
+        self.status = status
+        self.text = text
+        self.requests: list[httpx2.Request] = []
+
+    def transport(self) -> httpx2.MockTransport:
+        return httpx2.MockTransport(self.answer)
+
+    def answer(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+
+        if self.status != 200:
+            return httpx2.Response(self.status, text=self.text)
+
+        return httpx2.Response(200, json={"token": SESSION, "expires_secs": 604800})
+
+
+def terminal(monkeypatch: pytest.MonkeyPatch, secret: str) -> None:
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda: "owner@example.com")
+    monkeypatch.setattr("getpass.getpass", lambda _: secret)
+
+
+def test_signs_in_and_never_prints_secrets(
+    store: Store, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = Server()
+    terminal(monkeypatch, PASSWORD)
+
+    account.login(LOCAL, store, paste=False, transport=server.transport())
+
+    assert store.load() == Credentials(LOCAL, SESSION)
+    assert str(server.requests[0].url) == f"{LOCAL}/v1/sessions"
+    assert json.loads(server.requests[0].content) == {"email": "owner@example.com", "password": PASSWORD}
+
+    shown = "".join(capsys.readouterr())
+
+    assert SESSION not in shown
+    assert PASSWORD not in shown
+
+
+def test_stores_a_pasted_token_after_the_server_takes_it(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = Server()
+    terminal(monkeypatch, ADMIN)
+
+    account.login(LOCAL, store, paste=True, transport=server.transport())
+
+    assert store.load() == Credentials(LOCAL, ADMIN)
+    assert server.requests[0].headers["authorization"] == f"Bearer {ADMIN}"
+
+
+def test_a_refused_login_stores_nothing(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    terminal(monkeypatch, PASSWORD)
+    server = Server(401, f"wrong {PASSWORD}")
+
+    with pytest.raises(ServerError) as error:
+        account.login(LOCAL, store, paste=False, transport=server.transport())
+
+    assert PASSWORD not in str(error.value)
+    assert store.load() is None
+
+
+def test_logout_ends_the_session_and_forgets_it(store: Store) -> None:
+    server = Server()
+    store.save(Credentials(LOCAL, SESSION))
+
+    account.logout(store, transport=server.transport())
+
+    assert store.load() is None
+    assert str(server.requests[0].url) == f"{LOCAL}/v1/sessions/end"
+
+
+def test_keeps_a_private_file_without_a_keychain(store: Store, keychain: MemoryKeychain) -> None:
+    keychain.broken = True
+
+    assert store.save(Credentials(LOCAL, ADMIN)) == str(store.path)
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
+    assert store.load() == Credentials(LOCAL, ADMIN)
+
+    store.delete()
+
+    assert store.load() is None
+
+
+@pytest.mark.parametrize("env", [{}, {"SYNAPSE_URL": LOCAL + "/"}, {"SYNAPSE_TOKEN": ""}])
+def test_a_stored_token_goes_to_its_own_address(env: dict[str, str]) -> None:
+    config = read_config(env, lambda: Credentials(LOCAL, ADMIN))
+
+    assert (config.url, config.token) == (LOCAL, ADMIN)
+
+
+def test_a_stored_token_goes_nowhere_else() -> None:
+    env = {"SYNAPSE_URL": "https://server.synapsecloud.dev"}
+
+    with pytest.raises(ConfigError):
+        read_config(env, lambda: Credentials(LOCAL, ADMIN))
+
+
+def test_the_variables_win_over_the_login() -> None:
+    env = {"SYNAPSE_TOKEN": SESSION, "SYNAPSE_URL": "https://other.example.com"}
+    config = read_config(env, lambda: Credentials(LOCAL, ADMIN))
+
+    assert (config.url, config.token) == ("https://other.example.com", SESSION)
+
+
+def test_the_http_token_is_not_the_stored_one() -> None:
+    with pytest.raises(ConfigError):
+        read_http_config({"SYNAPSE_MCP_TOKEN": ADMIN}, cluster_token=ADMIN)
