@@ -97,6 +97,7 @@ def cluster(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]
             "SYNAPSE_URL": url,
             "SYNAPSE_TOKEN": admin,
             "SYNAPSE_MCP_FILES": str(files),
+            "SYNAPSE_MCP_OUTSIDE_CONTAINERS": "1",
             "PATH": env["PATH"],
         }
 
@@ -135,6 +136,38 @@ async def test_command_over_stdio(cluster: dict[str, str]) -> None:
     assert "failed" in [event["kind"] for event in task["events"]]
     assert jobs["total"] == 2
     assert cluster["SYNAPSE_TOKEN"] not in json.dumps([nodes, answer, failed, task, jobs])
+
+
+async def test_the_key_of_an_application(cluster: dict[str, str]) -> None:
+    headers = {"Authorization": f"Bearer {cluster['SYNAPSE_TOKEN']}"}
+
+    def key(name: str, **rules: Any) -> dict[str, str]:
+        body = {"name": name, "rules": rules}
+        answer = httpx2.post(f"{cluster['SYNAPSE_URL']}/v1/applications", json=body, headers=headers)
+
+        env = {**cluster, "SYNAPSE_TOKEN": answer.raise_for_status().json()["key"]}
+        del env["SYNAPSE_MCP_OUTSIDE_CONTAINERS"]
+
+        return env
+
+    async with stdio(key("free", outside_containers=True, max_secs=60)) as client:
+        answer = await call(
+            client, "run_command", command="echo mine", timeout_secs=60, request_key="k", wait_secs=30
+        )
+        slow = await client.call_tool("run_command", {"command": "echo slow", "timeout_secs": 61})
+        jobs = await call(client, "list_jobs")
+        details = await call(client, "get_cluster")
+
+    async with stdio(key("strict")) as client:
+        refused = await client.call_tool("run_command", {"command": "echo outside"})
+        none = await call(client, "list_jobs")
+
+    assert answer["log"]["text"].strip() == "mine"
+    assert "60 seconds" in str(slow.content)
+    assert [job["application"] for job in jobs["items"]] == ["free"]
+    assert details["application"]["rules"]["max_secs"] == 60
+    assert "name an image" in str(refused.content)
+    assert none["items"] == []
 
 
 async def test_workflow_over_stdio(cluster: dict[str, str]) -> None:

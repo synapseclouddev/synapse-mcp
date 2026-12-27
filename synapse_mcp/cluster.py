@@ -144,6 +144,12 @@ class Cluster:
 
         return cast(ClusterDetails, {"url": self.url, **known})
 
+    async def runs_outside_containers(self) -> bool:
+        """Whether the owner made this key for commands without a container. False for the owner."""
+        application = (await self._client.info()).get("application") or {}
+
+        return bool(application.get("rules", {}).get("outside_containers"))
+
     async def add_machine(self, *, show_join_token: bool = False) -> MachineGuide:
         """How to add a machine. The join token is a secret and is left out unless asked for."""
         token = JOIN_PLACEHOLDER
@@ -258,7 +264,7 @@ class Cluster:
                 command, image, shell, env, placement or Placement(), timeout_secs, wait_for_node
             ),
             **file_fields(project, artifacts, return_patch, cache),
-            **_named(request_key),
+            **self._named(request_key),
         }
 
         task_id, repeated = await self._send(task, {})
@@ -302,7 +308,7 @@ class Cluster:
         common = {
             **_command_task(split.command, image, "sh", env, placement, timeout_secs, wait_for_node),
             **file_fields(project, [*split.artifacts, *artifacts], False, cache),
-            "job_id": _named(request_key)["job_id"],
+            "job_id": self._named(request_key)["job_id"],
         }
         variables = common["env"]
         total = parts or await self._parts_for(common, placement, request_key)
@@ -345,9 +351,17 @@ class Cluster:
 
     async def _parts_for(self, task: Mapping[str, Any], placement: Placement, request_key: str | None) -> int:
         """The parts of the first request with this key, or one for each machine."""
-        sent = (await self._client.job(str(task["job_id"])))["total"] if request_key else 0
+        sent = 0
 
-        return int(sent) or await self._machines_for(task["runs_on"], placement)
+        if request_key:
+            try:
+                sent = int((await self._client.job(str(task["job_id"])))["total"])
+
+            except ServerError as error:
+                if error.status != 404:
+                    raise
+
+        return sent or await self._machines_for(task["runs_on"], placement)
 
     async def _machines_for(self, labels: Sequence[str], placement: Placement) -> int:
         """How many machines could take a part now."""
@@ -356,6 +370,7 @@ class Cluster:
         for node in await self._client.nodes():
             known = {*node.get("labels", []), f"node:{node['name']}"}
             free = node["state"] in ("online", "busy") and node["shell"] and not node.get("drained")
+            free = free and ("docker" in labels or not node.get("containers_only"))
 
             if free and known.issuperset(labels) and not known.intersection(placement.avoid):
                 able += 1
@@ -391,7 +406,7 @@ class Cluster:
         size = batch_size or max(len(names), 1)
         batches = [names[start : start + size] for start in range(0, len(names), size)] or [[]]
         placement = placement or Placement()
-        common = {"job_id": _named(request_key)["job_id"]}
+        common = {"job_id": self._named(request_key)["job_id"]}
         repeated = False
 
         for number, batch in enumerate(batches):
@@ -432,10 +447,18 @@ class Cluster:
         status: Literal["running", "queued", "done", "failed"] | None = None,
         search: str | None = None,
         node: str | None = None,
+        application: str | None = None,
         limit: int = 20,
         cursor: str | None = None,
     ) -> JobPage:
-        values = {"status": status, "search": search, "node": node, "limit": limit, "cursor": cursor}
+        values = {
+            "status": status,
+            "search": search,
+            "node": node,
+            "application": application,
+            "limit": limit,
+            "cursor": cursor,
+        }
         params = {key: value for key, value in values.items() if value is not None}
 
         return cast(JobPage, await self._client.jobs(params))
@@ -534,6 +557,18 @@ class Cluster:
 
         return await self.workflow(workflow_id)
 
+    def _named(self, request_key: str | None) -> dict[str, str]:
+        """The id of a new job. The same request key of the same application gives the same id."""
+        if request_key is None:
+            return {"job_id": f"mcp-{uuid.uuid4().hex}"}
+
+        if not request_key:
+            raise SynapseError("the request key is empty")
+
+        digest = hashlib.sha256((self._client.application() + request_key).encode()).hexdigest()
+
+        return {"job_id": f"mcp-{digest[:32]}", "request_key": request_key}
+
     async def _send(self, task: dict[str, Any], files: dict[str, bytes]) -> tuple[int, bool]:
         task_id, repeated = await self._client.create_task(task)
 
@@ -584,19 +619,6 @@ def _node_key(key: str) -> str:
         raise SynapseError("a node key has 12 or more hexadecimal characters: take it from the list of nodes")
 
     return key
-
-
-def _named(request_key: str | None) -> dict[str, str]:
-    """The id of a new job. The same request key gives the same id."""
-    if request_key is None:
-        return {"job_id": f"mcp-{uuid.uuid4().hex}"}
-
-    if not request_key:
-        raise SynapseError("the request key is empty")
-
-    digest = hashlib.sha256(request_key.encode()).hexdigest()
-
-    return {"job_id": f"mcp-{digest[:32]}", "request_key": request_key}
 
 
 def _repeated(work: Work, repeated: bool) -> Work:

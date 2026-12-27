@@ -14,7 +14,7 @@ from starlette.routing import Route, request_response
 
 from synapse_mcp import __version__
 from synapse_mcp.client import Client
-from synapse_mcp.config import OAuthConfig
+from synapse_mcp.config import KEY_PREFIX, OAuthConfig
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.http import LOOPBACK
@@ -37,6 +37,9 @@ def create_app(
     """`synapse` and `documents` replace the network to the Synapse server and to the clients."""
 
     async def end(session: str) -> None:
+        if session.startswith(KEY_PREFIX):
+            return
+
         client = Client(config.url, session, synapse)
 
         try:

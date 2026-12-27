@@ -8,6 +8,7 @@ from mcp.server import MCPServer
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.files import Files
 from synapse_mcp.server import create_server
+from synapse_mcp.tools.common import Containers
 from tests.fake import TOKEN, FakeSynapse
 from tests.keychain import MemoryKeychain
 
@@ -45,4 +46,4 @@ def root(tmp_path: Path) -> Path:
 def server(synapse: FakeSynapse, root: Path) -> MCPServer:
     cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
 
-    return create_server(cluster, Files(root))
+    return create_server(cluster, Files(root), containers=Containers(outside=True))

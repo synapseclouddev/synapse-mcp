@@ -132,7 +132,7 @@ A reviewer who needs access asks by email. **Never type a password in the form.*
 
 ## Risks of the review
 
-- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `run_command` that way, because it runs without a sandbox outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to connect and the documentation say that there is no sandbox. The review can still refuse it or ask for changes.
+- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `run_command` that way, because it runs outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to connect and the documentation say that a container is not a sandbox against a hostile command. The review can still refuse it or ask for changes.
 - **Destructive removal.** `revoke_node` cannot be undone. It is marked destructive and its description asks for confirmation.
 - **Early software.** Restarting the server asks everyone to connect again, and access ends after 7 days. A reviewer may see that as a failure to sign in.
 - **Ownership.** The directory asks for a domain that you own: `synapsecloud.dev`. The support address is in another domain, `actionplatform.io`.

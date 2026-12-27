@@ -16,6 +16,7 @@ from synapse_mcp.project import scan
 from synapse_mcp.secrets import secret_content, secret_name
 from synapse_mcp.server import create_server
 from synapse_mcp.store import Store
+from synapse_mcp.tools.common import Containers
 from tests.fake import TOKEN, FakeSynapse
 from tests.test_tools import call, refuse
 
@@ -52,7 +53,7 @@ def folder(tmp_path: Path) -> Path:
 def server(synapse: FakeSynapse, root: Path, folder: Path) -> MCPServer:
     cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
 
-    return create_server(cluster, Files(root, [folder]))
+    return create_server(cluster, Files(root, [folder]), containers=Containers(outside=True))
 
 
 @pytest.mark.parametrize("repository", [True, False])
@@ -214,7 +215,9 @@ async def test_only_the_named_folders_are_sent(server: MCPServer, synapse: FakeS
 
     hosted = create_server(Cluster("http://synapse.test", TOKEN, transport=synapse.transport()), Files(None))
 
-    assert "synapsecloud-mcp push" in await refuse(hosted, "run_command", command="make", folder=".")
+    assert "synapsecloud-mcp push" in await refuse(
+        hosted, "run_command", command="make", image="alpine", folder="."
+    )
 
 
 async def test_an_old_server_is_named(server: MCPServer, synapse: FakeSynapse) -> None:

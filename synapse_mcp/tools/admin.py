@@ -13,7 +13,10 @@ NodeKey = Annotated[str, Field(pattern=NODE_KEY, description="key of the machine
 def register(server: MCPServer, cluster: Cluster, show_join_token: bool) -> None:
     @tool(server, "Read the cluster", READ)
     async def get_cluster() -> dict[str, Any]:
-        """Read the address and owner of the cluster, its use and its limits. Times are in seconds."""
+        """Read the address and owner of the cluster, its use and its limits. Times are in seconds.
+
+        With the key of an application, `application` has the limits that the owner gave it and its use today.
+        """
         return dict(await cluster.details())
 
     @tool(server, "Show how to add a machine", READ)

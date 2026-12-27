@@ -5,7 +5,7 @@ from urllib.parse import quote
 import anyio
 import httpx2
 
-from synapse_mcp.config import is_loopback
+from synapse_mcp.config import KEY_PREFIX, is_loopback
 from synapse_mcp.errors import ServerError, SynapseError
 
 ATTEMPTS = 4
@@ -32,6 +32,7 @@ class Client:
         secrets: tuple[str, ...] = (),
     ) -> None:
         self.url = url
+        self._token = token
         self._secrets = tuple(secret for secret in (token, *secrets) if secret)
         self._http = httpx2.AsyncClient(
             base_url=url,
@@ -41,6 +42,10 @@ class Client:
             trust_env=not is_loopback(httpx2.URL(url).host),
             transport=transport,
         )
+
+    def application(self) -> str:
+        """The key of the application that asks, or nothing for the owner."""
+        return self._token if self._token and self._token.startswith(KEY_PREFIX) else ""
 
     async def aclose(self) -> None:
         await self._http.aclose()

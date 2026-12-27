@@ -1,9 +1,10 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
+from synapse_mcp.errors import SynapseError
 from synapse_mcp.models import ProjectId
 
 READ = ToolAnnotations(
@@ -52,8 +53,29 @@ WaitForNode = Annotated[
     bool, Field(description="Queue the work even if no connected machine can run it. Otherwise it is refused")
 ]
 
+IMAGE = "Container image with the tools of the work, such as python:3.13. Commands run only in a container \
+unless the user allowed otherwise"
+NO_IMAGE = "commands run only in a container here: name an image with the tools of the work, such as \
+python:3.13. Only the person who set up this server, or the owner who made its key, can allow others"
+
 ERRORS_SHOWN = 3
 ERROR_BYTES = 4 << 10
+
+
+class Containers(NamedTuple):
+    """Where commands may run. The assistant cannot change it."""
+
+    default: str | None = None
+    outside: bool = False
+
+    async def choose(self, cluster: Cluster, image: str | None, shell: str = "sh") -> str | None:
+        """The image of a command, or nothing when it may run outside a container and names none."""
+        chosen = image or (self.default if shell == "sh" else None)
+
+        if chosen or self.outside or await cluster.runs_outside_containers():
+            return chosen
+
+        raise SynapseError(NO_IMAGE)
 
 
 async def with_errors(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
