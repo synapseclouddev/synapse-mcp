@@ -25,7 +25,7 @@ CONTENT = {
     "an API key": rb"\bsk-(?:ant|proj)-[A-Za-z0-9_-]{32}",
     "an npm token": rb"\bnpm_[A-Za-z0-9]{36}",
     "a PyPI token": rb"\bpypi-AgEI[A-Za-z0-9_-]{32}",
-    "a Synapse token": rb"\bsyn_(?:admin|join|session)_[0-9a-f]{64}",
+    "a Synapse token": rb"\bsyn_(?:admin|join|session(?:_app)?|key)_[0-9a-f]{64}",
 }
 SCANS = {what: re.compile(pattern) for what, pattern in CONTENT.items()}
 
