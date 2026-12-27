@@ -125,7 +125,7 @@ Two people can allow commands without a container, and the assistant is not one 
 - Whoever configures this server, with `SYNAPSE_MCP_OUTSIDE_CONTAINERS=1`.
 - The owner of the cluster, in the key of an application.
 
-A key of an application limits what one assistant can do: the time, CPU and memory of a task, the tasks at once and the CPU time of a day. It reads only its own work, and it cannot manage machines. Create one with the [Synapse CLI](https://github.com/synapseclouddev/synapse/blob/master/docs/cli-reference.md#synapse-key), from server release 0.15, and use it as `SYNAPSE_TOKEN`:
+A key of an application limits what one assistant can do: the time, CPU and memory of a task, the tasks at once and the CPU time of a day. It reads only its own work, and it cannot manage machines. Create one with the [Synapse CLI](https://github.com/synapseclouddev/synapse/blob/master/docs/cli-reference.md#synapse-key), from server release 0.16, and use it as `SYNAPSE_TOKEN`:
 
 ```bash
 synapse key create --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 my-assistant
