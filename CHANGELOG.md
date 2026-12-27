@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0 — 2026-12-27
+
+### Features
+- hosted server with oauth sign in (#5) (#7)
+
 ## v0.2.0 — 2026-12-27
 
 ### Features
