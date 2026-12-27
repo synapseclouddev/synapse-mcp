@@ -1,0 +1,15 @@
+{
+  "name": "synapse-mcp",
+  "version": "0.1.0",
+  "description": "Run work on the machines of a Synapse cluster: commands, containers, WebAssembly and workflows.",
+  "mcpServers": {
+    "synapse": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "synapsecloud-mcp==0.1.0",
+        "synapse-mcp"
+      ]
+    }
+  }
+}

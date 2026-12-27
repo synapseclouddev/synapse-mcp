@@ -1,0 +1,98 @@
+import base64
+from typing import Annotated, Any, Literal
+
+import anyio
+from mcp.server import MCPServer
+from pydantic import Field
+
+from synapse_mcp.cluster import Cluster
+from synapse_mcp.files import Files
+from synapse_mcp.tools import tool
+from synapse_mcp.tools.common import READ, SAVE, TaskId, Wait
+
+HIDDEN = ("history", "reputation")
+
+
+def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
+    @tool(server, "List machines", READ)
+    async def list_nodes() -> dict[str, Any]:
+        """List the machines of the cluster with their system, labels, memory, state and current use.
+
+        Commands run only where shell is true. A drained machine takes no new work.
+        """
+        nodes = await cluster.nodes()
+
+        return {"nodes": [{k: v for k, v in node.items() if k not in HIDDEN} for node in nodes]}
+
+    @tool(server, "Read a job", READ)
+    async def get_job(job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the state of a job and of each of its tasks, with their outcome and output files."""
+        return dict(await cluster.job(job_id, wait=wait_secs))
+
+    @tool(server, "List jobs", READ)
+    async def list_jobs(
+        status: Literal["running", "queued", "done", "failed"] | None = None,
+        search: Annotated[str | None, Field(description="Part of the job id")] = None,
+        node: Annotated[str | None, Field(description="Name of a machine that ran a task of the job")] = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+        cursor: Annotated[str | None, Field(description="next_cursor of the page before")] = None,
+    ) -> dict[str, Any]:
+        """List the jobs that the server still holds, newest first."""
+        page = await cluster.jobs(status=status, search=search, node=node, limit=limit, cursor=cursor)
+
+        return dict(page)
+
+    @tool(server, "Read a task", READ)
+    async def get_task(task_id: TaskId) -> dict[str, Any]:
+        """Read one task with its events and, while it waits, what each machine lacks to run it."""
+        return dict(await cluster.task(task_id))
+
+    @tool(server, "Read the log of a task", READ)
+    async def get_task_log(
+        job_id: str,
+        task_id: TaskId,
+        max_bytes: Annotated[int, Field(ge=1, le=128 << 10)] = 16 << 10,
+        before: Annotated[
+            int | None, Field(ge=0, description="start of a later part, to read what precedes it")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Read the last lines of the output of a command, also while it runs."""
+        return dict(await cluster.log(job_id, task_id, max_bytes=max_bytes, before=before))
+
+    @tool(server, "Read an output file", READ)
+    async def get_task_output(
+        task_id: TaskId,
+        name: str,
+        max_bytes: Annotated[int, Field(ge=1, le=1 << 20)] = 256 << 10,
+    ) -> dict[str, Any]:
+        """Read one output file of a task, as text or, when it is not UTF-8, as base64."""
+        content = await cluster.output(task_id, name, max_bytes=max_bytes)
+        answer = {"task_id": task_id, "name": name, "size": len(content)}
+
+        try:
+            return {**answer, "encoding": "text", "content": content.decode()}
+
+        except UnicodeDecodeError:
+            return {**answer, "encoding": "base64", "content": base64.b64encode(content).decode()}
+
+    @tool(server, "Save an output file", SAVE)
+    async def save_task_output(
+        task_id: TaskId,
+        name: str,
+        path: Annotated[str, Field(description="New file inside the SYNAPSE_MCP_FILES directory")],
+    ) -> dict[str, Any]:
+        """Save one output file of a task on the machine of this MCP server. It never replaces a file."""
+        content = await cluster.output(task_id, name)
+        saved = await anyio.to_thread.run_sync(files.write, path, content)
+
+        return {"task_id": task_id, "name": name, "size": len(content), "path": str(saved)}
+
+    @tool(server, "Read a workflow", READ)
+    async def get_workflow(workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Read the state of a workflow and of each stage, with the reason it waits or failed."""
+        return dict(await cluster.workflow(workflow_id, wait=wait_secs))
+
+    @tool(server, "List workflows", READ)
+    async def list_workflows() -> dict[str, Any]:
+        """List the most recent workflows."""
+        return {"workflows": await cluster.workflows()}

@@ -1,0 +1,58 @@
+[project]
+name = "synapsecloud-mcp"
+version = "0.1.0"
+description = "Python library and MCP server that runs work on the machines of a Synapse cluster"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+keywords = ["mcp", "model-context-protocol", "synapse", "distributed-computing"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+dependencies = [
+  "httpx2>=2.18,<3",
+  "keyring>=25,<26",
+  "mcp>=2.4,<3",
+  "pydantic>=2.12,<3",
+  "uvicorn>=0.40,<1",
+]
+
+[project.scripts]
+synapse-mcp = "synapse_mcp.cli:main"
+synapsecloud-mcp = "synapse_mcp.cli:main"
+
+[project.urls]
+Repository = "https://github.com/synapseclouddev/synapse-mcp"
+Issues = "https://github.com/synapseclouddev/synapse-mcp/issues"
+Changelog = "https://github.com/synapseclouddev/synapse-mcp/blob/main/CHANGELOG.md"
+
+[tool.poetry]
+packages = [{ include = "synapse_mcp" }]
+include = [
+  { path = "tests", format = "sdist" },
+  { path = "skills", format = "sdist" },
+  { path = "examples", format = "sdist" },
+  { path = "docs", format = "sdist" },
+]
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=9,<10"
+
+[tool.poetry.group.code-quality.dependencies]
+ruff = ">=0.14,<1"
+mypy = ">=1.18,<2"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"

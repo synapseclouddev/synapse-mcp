@@ -1,0 +1,131 @@
+import base64
+import binascii
+from typing import Annotated, Any, Literal
+
+import anyio
+from mcp.server import MCPServer
+from pydantic import Field
+
+from synapse_mcp.client import MAX_FILE
+from synapse_mcp.cluster import Cluster
+from synapse_mcp.errors import SynapseError
+from synapse_mcp.files import Files
+from synapse_mcp.models import Command, InputFile, Module, Placement, Source, Stage
+from synapse_mcp.tools import tool
+from synapse_mcp.tools.common import CANCEL, RUN, Timeout, Wait, WaitForNode
+
+
+def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
+    @tool(server, "Run a command", RUN)
+    async def run_command(
+        command: Command,
+        placement: Placement | None = None,
+        image: Annotated[str | None, Field(description="Container image to run the command in")] = None,
+        shell: Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")] = "sh",
+        env: Annotated[dict[str, str] | None, Field(description="Environment variables")] = None,
+        timeout_secs: Timeout = 3600,
+        wait_for_node: WaitForNode = False,
+        wait_secs: Wait = 20,
+    ) -> dict[str, Any]:
+        """Run a shell command, or a command in a container, on one machine of the cluster.
+
+        It runs once, in an empty temporary directory, without a sandbox. Returns the job and, when it
+        finished in time, the end of its log. It cannot be cancelled: for long work use run_workflow.
+        """
+        return dict(
+            await cluster.run(
+                command,
+                image=image,
+                shell=shell,
+                env=env,
+                placement=placement,
+                timeout_secs=timeout_secs,
+                wait_for_node=wait_for_node,
+                wait=wait_secs,
+            )
+        )
+
+    @tool(server, "Run a WebAssembly module", RUN)
+    async def run_wasm(
+        module: Annotated[
+            Module, Field(description="A wasm32-wasip1 module: give one of base64, path or sha")
+        ],
+        inputs: Annotated[list[InputFile] | None, Field(description="Files the module reads in /in")] = None,
+        args: Annotated[list[str] | None, Field(description="Arguments. Default: /in /out")] = None,
+        batch_size: Annotated[
+            int | None, Field(ge=1, description="Inputs per task, to spread them over machines. Default: all")
+        ] = None,
+        placement: Placement | None = None,
+        timeout_secs: Timeout = 300,
+        validate_results: Annotated[
+            bool, Field(description="Run each task on two machines and compare the results")
+        ] = False,
+        wait_for_node: WaitForNode = False,
+        wait_secs: Wait = 20,
+    ) -> dict[str, Any]:
+        """Run a WebAssembly module on input files, in a sandbox without network.
+
+        The module reads /in and writes /out. Returns the job, whose tasks list their output files. Read
+        them with get_task_output or save_task_output.
+        """
+        items = inputs or []
+
+        if len({item.name for item in items}) != len(items):
+            raise SynapseError("two inputs have the same name")
+
+        contents = {item.name: await read_source(files, item, f"input {item.name}") for item in items}
+        content = module.sha or await read_source(files, module, "module")
+
+        return dict(
+            await cluster.submit(
+                content,
+                contents,
+                args=["/in", "/out"] if args is None else args,
+                batch_size=batch_size,
+                placement=placement,
+                timeout_secs=timeout_secs,
+                validate=validate_results,
+                wait_for_node=wait_for_node,
+                wait=wait_secs,
+            )
+        )
+
+    @tool(server, "Run a workflow", RUN)
+    async def run_workflow(
+        stages: Annotated[list[Stage], Field(min_length=1)],
+        wait_for_node: WaitForNode = False,
+        wait_secs: Wait = 0,
+    ) -> dict[str, Any]:
+        """Run shell or container commands as stages that depend on each other.
+
+        Each stage runs in a new directory, maybe on another machine, and files do not pass between stages.
+        Returns the workflow. Once a stage starts, its job_id gives its tasks and logs.
+        """
+        return dict(await cluster.run_workflow(stages, wait_for_node=wait_for_node, wait=wait_secs))
+
+    @tool(server, "Cancel a workflow", CANCEL)
+    async def cancel_workflow(workflow_id: str) -> dict[str, Any]:
+        """Stop a workflow: kill its running commands and start nothing else.
+
+        The server cannot cancel a job sent with run_command or run_wasm.
+        """
+        return dict(await cluster.cancel_workflow(workflow_id))
+
+
+async def read_source(files: Files, source: Source, what: str) -> bytes:
+    given = [value for value in (source.text, source.base64, source.path) if value is not None]
+
+    if len(given) != 1:
+        raise SynapseError(f"{what}: give one of text, base64 or path")
+
+    if source.path is not None:
+        return await anyio.to_thread.run_sync(files.read, source.path, MAX_FILE)
+
+    if source.text is not None:
+        return source.text.encode()
+
+    try:
+        return base64.b64decode(given[0], validate=True)
+
+    except binascii.Error:
+        raise SynapseError(f"{what}: bad base64") from None

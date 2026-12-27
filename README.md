@@ -1,1 +1,206 @@
-# synapse-mcp
+<!-- mcp-name: io.github.synapseclouddev/synapse-mcp -->
+
+<h1 align="center">synapse-mcp</h1>
+
+<p align="center">
+  Python library and MCP server that runs work on the machines of a
+  <a href="https://github.com/synapseclouddev/synapse">Synapse</a> cluster.
+</p>
+
+---
+
+Ask in plain language, such as "run the tests on my Linux machine", and the assistant lists the machines of your cluster, runs commands, containers, WebAssembly modules and workflows, and reads their logs and results.
+
+> [!NOTE]
+> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `synapse-mcp login <address>`, or `SYNAPSE_URL`.
+
+> [!WARNING]
+> Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) and the admin token of a cluster. To create a cluster on the hosted server, run [`synapse token`](https://github.com/synapseclouddev/synapse/blob/master/docs/getting-started.md), which asks for a password and prints the token:
+
+```bash
+synapse token --server https://server.synapsecloud.dev --email you@example.com
+```
+
+Sign in once, with the email and password of the cluster:
+
+```bash
+uvx synapsecloud-mcp login
+```
+
+It signs in to `https://server.synapsecloud.dev`. For another server, add its address: `login http://127.0.0.1:7878`. To paste an admin token in place of the password, add `--token`; the prompt does not show it.
+
+The token and the address of its server go to the keychain of your system, or without one to `~/.config/synapse-mcp/credentials.json`, which only you can read. A session lasts 7 days: then sign in again and restart the assistant. `uvx synapsecloud-mcp logout` ends the session and deletes the token.
+
+Then the assistant runs:
+
+```bash
+uvx synapsecloud-mcp
+```
+
+The assistant starts this command for you.
+
+> [!IMPORTANT]
+> The package is `synapsecloud-mcp`. The package `synapse-mcp` on PyPI is an unrelated project of someone else: do not run it with your token.
+
+## Connect an assistant
+
+| Assistant | Guide | File |
+|---|---|---|
+| Claude Code | [Guide](docs/setup.md#claude-code) | [`claude-code.json`](examples/claude-code.json) |
+| Claude Desktop | [Guide](docs/setup.md#claude-desktop) | [`claude-desktop.json`](examples/claude-desktop.json) |
+| OpenAI Codex CLI | [Guide](docs/setup.md#openai-codex-cli) | [`codex.toml`](examples/codex.toml) |
+| ChatGPT | [Guide](docs/setup.md#chatgpt) | [`chatgpt-tunnel.sh`](examples/chatgpt-tunnel.sh) |
+| Gemini CLI | [Guide](docs/setup.md#gemini-cli) | [`gemini-cli.json`](examples/gemini-cli.json) |
+| Cursor | [Guide](docs/setup.md#cursor) | [`cursor.json`](examples/cursor.json) |
+| VS Code | [Guide](docs/setup.md#vs-code) | [`vscode.json`](examples/vscode.json) |
+
+## Tools
+
+| Tool | What it does | Marked as |
+|---|---|---|
+| `run_command` | Runs a shell command, or one in a container, on one machine | Destructive |
+| `run_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
+| `run_workflow` | Runs stages that depend on each other, with shards | Destructive |
+| `cancel_workflow` | Stops a workflow and kills its commands | Destructive |
+| `save_task_output` | Saves a result in `SYNAPSE_MCP_FILES`, never over a file | Write |
+| `list_nodes` | Machines, their labels, state and use | Read only |
+| `list_jobs`, `get_job` | Jobs and their tasks | Read only |
+| `get_task` | Events of a task, and what each machine lacks to run it | Read only |
+| `get_task_log` | Log of a command, also while it runs | Read only |
+| `get_task_output` | A result as text or base64, up to 1 MiB | Read only |
+| `list_workflows`, `get_workflow` | Workflows and their stages | Read only |
+
+The marks are hints: the assistant decides whether to ask you before a call.
+
+The Synapse server cannot cancel a job sent on its own, so neither can these tools. Send long work as a workflow of one stage.
+
+## Library
+
+The package is `synapsecloud-mcp` and the import is `synapse_mcp`.
+
+```bash
+pip install synapsecloud-mcp
+```
+
+```python
+import asyncio
+
+from synapse_mcp import Cluster, Placement
+
+
+async def main() -> None:
+    async with Cluster() as cluster:
+        for node in await cluster.nodes():
+            print(node["name"], node["state"])
+
+        job = await cluster.run("uname -a", placement=Placement(runs_on=["linux"]), wait=30)
+
+        if job["finished"]:
+            print(job["log"]["text"])
+
+
+asyncio.run(main())
+```
+
+`Cluster()` takes `SYNAPSE_TOKEN` or your stored login, and `Cluster(url, token)` takes them from you. `await Cluster.login(email, password, url)` opens a session.
+
+WebAssembly modules and workflows:
+
+```python
+job = await cluster.submit(module_bytes, {"a.png": data}, args=["/in", "/out", "256"], wait=60)
+name = job["tasks"][0]["outputs"][0]
+result = await cluster.output(job["tasks"][0]["task_id"], name)
+
+workflow = await cluster.run_workflow(
+    [{"name": "build", "command": "make"}, {"name": "report", "command": "echo ok", "needs": ["build"]}],
+    wait=60,
+)
+```
+
+| Method | What it does |
+|---|---|
+| `nodes`, `info` | Machines and limits of the cluster |
+| `run` | A command, or a command in a container |
+| `submit`, `upload_module` | A WebAssembly module on input files |
+| `job`, `jobs`, `task`, `log`, `output` | State, logs and results |
+| `run_workflow`, `workflow`, `workflows`, `cancel_workflow` | Workflows |
+| `login`, `logout` | Session of the owner of a cluster |
+
+Every method is asynchronous and raises `SynapseError`: `ServerError` carries the `status` of a refusal, and `ConfigError` means the address or the token cannot be used.
+
+The [Python SDK of Synapse](https://github.com/synapseclouddev/synapse/tree/master/sdk/python) is synchronous, has futures with retries for tasks, and has no login, workflows or logs. This library keeps its names `Cluster`, `nodes`, `info`, `run`, `submit`, `ServerError` and `SynapseError`.
+
+## Skills
+
+[`skills/`](skills) teaches an assistant to [run a job](skills/synapse-run-job/SKILL.md), [run a workflow](skills/synapse-run-workflow/SKILL.md) and [diagnose a failed job](skills/synapse-diagnose-job/SKILL.md). See [how to install them](docs/setup.md#skills).
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SYNAPSE_URL` | `https://server.synapsecloud.dev` | Address of the Synapse server for `SYNAPSE_TOKEN`. With a login, it must be empty or the address of the login |
+| `SYNAPSE_TOKEN` | the login | Admin token, or a session token of the owner. Replaces the login |
+| `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
+
+For the HTTP transport:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SYNAPSE_MCP_TOKEN` | required | Bearer token that clients must send. 32 characters or more, and not the token of the cluster |
+| `SYNAPSE_MCP_HOST` | `127.0.0.1` | Address to bind. Also `--host` |
+| `SYNAPSE_MCP_PORT` | `8765` | Port. Also `--port` |
+| `SYNAPSE_MCP_ALLOWED_HOSTS` | none | Public names of the server, separated by commas. Required to bind anything but loopback |
+
+## HTTP transport
+
+```bash
+export SYNAPSE_MCP_TOKEN=$(openssl rand -hex 32)
+
+uvx synapsecloud-mcp --transport http
+```
+
+The endpoint is `http://127.0.0.1:8765/mcp`. Requests are limited to 4 MiB: put larger modules and inputs in `SYNAPSE_MCP_FILES`.
+
+Every request needs `Authorization: Bearer $SYNAPSE_MCP_TOKEN`, and the server does not start without that variable. The stdio transport needs none.
+
+It has no TLS. To reach it from another machine, put a reverse proxy with TLS in front, leave the bind on `127.0.0.1` and set `SYNAPSE_MCP_ALLOWED_HOSTS` to the public name.
+
+## Security
+
+- **Both tokens give shell access to your machines.** Treat `SYNAPSE_MCP_TOKEN` as you treat the admin token.
+- **Tokens are never logged or returned by a tool.** They come from your login or the environment, not from arguments, and redirects are not followed.
+- **A stored token only goes to the server it was stored with.** `SYNAPSE_TOKEN` goes to `SYNAPSE_URL`, or to the hosted server without it: set both for a server of your own.
+- **At an `http://` address the token can be read on the network.** Use `https://`, a VPN or the same machine.
+- **Logs and results can carry instructions meant for the assistant.** The server tells it to treat them as data, which reduces the risk and does not remove it. Keep approvals on.
+- **What you send is visible to the operator of the Synapse server**, and what the tools return is visible to the provider of the assistant.
+- `run_wasm` tasks run in a sandbox without network. The other runs do not.
+
+## Privacy
+
+See [PRIVACY.md](PRIVACY.md).
+
+## Development
+
+```bash
+poetry install --with dev,code-quality
+poetry run ruff check --config=.code_quality/ruff.toml synapse_mcp/ tests/
+poetry run ruff format --config=.code_quality/ruff.toml --check synapse_mcp/ tests/
+poetry run mypy --config-file=.code_quality/mypy.ini synapse_mcp/ tests/
+poetry run pytest
+```
+
+The tests use a fake server. To also run a real one with an agent on this machine, name a built `synapse` and, for WebAssembly, the `image-resize` example of its repository:
+
+```bash
+SYNAPSE_TEST_BINARY=/path/to/synapse SYNAPSE_TEST_MODULE=/path/to/image-resize.wasm poetry run pytest
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commits and branches, and [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+## License
+
+[Apache License 2.0](LICENSE)

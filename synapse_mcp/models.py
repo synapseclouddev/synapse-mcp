@@ -1,0 +1,137 @@
+import re
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from synapse_mcp.errors import SynapseError
+
+FUEL = 2**63 - 1
+
+Name = Annotated[str, StringConstraints(min_length=1, max_length=255)]
+Command = Annotated[str, StringConstraints(pattern=r"\S")]
+StageName = Annotated[str, StringConstraints(max_length=100, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
+class Placement(BaseModel):
+    """Which machines may take the work and how much of them it needs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    runs_on: list[str] = Field(
+        default=[],
+        description="Labels the machine must have: linux, macos, windows, docker, node:<name> or its own",
+    )
+    avoid: list[str] = Field(default=[], description="Labels the machine must not have, such as on-battery")
+    tolerates: list[str] = Field(default=[], description="Taints of a machine that the work accepts")
+    memory_mb: int = Field(default=0, ge=0, description="Memory to reserve. 0 reserves none")
+    cpus: float = Field(default=0, ge=0, le=4096, description="CPUs to reserve, such as 0.5. 0 reserves none")
+    retries: int | None = Field(
+        default=None,
+        ge=0,
+        le=10,
+        description="Attempts after the first. Ask only when the work can safely run twice",
+    )
+
+    def fields(self) -> dict[str, Any]:
+        content: dict[str, Any] = {"runs_on": self.runs_on, "avoid": self.avoid, "tolerates": self.tolerates}
+
+        if self.cpus:
+            content["cpu_millis"] = round(self.cpus * 1000)
+
+        if self.retries is not None:
+            content["retries"] = self.retries
+
+        return content
+
+
+class Stage(Placement):
+    """One job of a workflow."""
+
+    name: StageName = Field(description="Unique in the workflow. Letters, digits, - and _")
+    command: Command = Field(description="Shell command. Join several with &&")
+    needs: list[str] = Field(default=[], description="Names of the stages that must end first")
+    when: Literal["success", "failure", "always"] = Field(
+        default="success",
+        description="Result of the needed stages that lets this one run",
+    )
+    optional: bool = Field(default=False, description="A failure counts as a success for the workflow")
+    shards: int = Field(
+        default=1,
+        ge=1,
+        le=1000,
+        description="Copies of the stage. Each gets SYNAPSE_SHARD, from 1, and SYNAPSE_SHARDS",
+    )
+    image: str | None = Field(default=None, description="Container image. Needs a machine with Docker")
+    shell: Literal["sh", "cmd"] = Field(default="sh", description="cmd runs only on Windows machines")
+    env: dict[str, str] = Field(default={}, description="Environment variables of the command")
+    timeout_secs: int = Field(default=3600, ge=1, description="The stage is killed after this time")
+
+    def payload(self) -> dict[str, Any]:
+        return {
+            **self.fields(),
+            **command_fields(self.command, self.image, self.shell, self.env),
+            "name": self.name,
+            "needs": self.needs,
+            "when": self.when,
+            "optional": self.optional,
+            "shards": self.shards,
+            "memory_mb": self.memory_mb,
+            "timeout_secs": self.timeout_secs,
+        }
+
+
+class Source(BaseModel):
+    """Bytes sent as text, as base64 or as a file of SYNAPSE_MCP_FILES."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str | None = None
+    base64: str | None = None
+    path: str | None = Field(default=None, description="Path inside the SYNAPSE_MCP_FILES directory")
+
+
+class InputFile(Source):
+    name: Name = Field(description="Name of the file in /in")
+
+    @field_validator("name")
+    @classmethod
+    def plain(cls, value: str) -> str:
+        if value in (".", "..") or re.search(r"[/\\:\0]", value):
+            raise ValueError("a name cannot have folders")
+
+        return value
+
+
+class Module(Source):
+    sha: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="Hash of a module sent before, from an earlier answer",
+    )
+
+
+def command_fields(command: str, image: str | None, shell: str, env: dict[str, str]) -> dict[str, Any]:
+    if image and shell != "sh":
+        raise SynapseError("a command in an image always runs in sh")
+
+    content: dict[str, Any] = {"command": command, "env": env}
+
+    if image:
+        content["image"] = image
+
+    if shell != "sh":
+        content["shell"] = shell
+
+    return content
+
+
+def command_labels(labels: list[str], image: str | None, shell: str) -> list[str]:
+    wanted = set(labels)
+
+    if image:
+        wanted.add("docker")
+
+    if shell == "cmd":
+        wanted.add("windows")
+
+    return sorted(wanted)

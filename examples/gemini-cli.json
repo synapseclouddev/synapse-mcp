@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "synapse": {
+      "command": "uvx",
+      "args": ["synapsecloud-mcp"],
+      "timeout": 90000,
+      "trust": false
+    }
+  }
+}

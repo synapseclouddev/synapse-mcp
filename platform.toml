@@ -1,10 +1,10 @@
 [project]
 name = "synapse-mcp"
-type = "empty"
-stack = ""
+type = "library"
+stack = "python"
 template = ""
-ci = ""
-language = ""
+ci = "github"
+language = "python"
 
 [source_host]
 kind = "github"
@@ -14,5 +14,17 @@ repo = "synapseclouddev/synapse-mcp"
 strategy = "semver"
 changelog = "conventional"
 
+[[deploy.targets]]
+name = "pypi"
+kind = "pypi"
+run_by = "github_actions"
+workflow = "publish.yml"
+package = "synapsecloud-mcp"
+
 [gitflow.protection]
 enforce = true
+
+[[scopes]]
+name = "release-production"
+kind = "library"
+criticality = "low"

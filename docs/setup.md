@@ -1,0 +1,145 @@
+# Set up an assistant
+
+> [!NOTE]
+> The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `synapse-mcp login <address>`, or `SYNAPSE_URL`.
+
+Every guide needs [uv](https://docs.astral.sh/uv/) and a cluster. The files are in [`examples/`](../examples).
+
+Sign in once, with the email and password of the cluster:
+
+```bash
+uvx synapsecloud-mcp login
+```
+
+It signs in to `https://server.synapsecloud.dev`. For another server, add its address: `login http://127.0.0.1:7878`. To paste an admin token in place of the password, add `--token`; the prompt does not show it.
+
+The files of this guide then hold no token and no address. To create a cluster first, run `synapse token --server https://server.synapsecloud.dev --email you@example.com`.
+
+- They run the published package `synapsecloud-mcp`. To use a clone, replace the arguments with `--from`, its absolute path and `synapse-mcp`.
+- A login is read when the server starts. After a new login, restart the assistant.
+- To let the assistant read inputs and save results, add an `env` object to the server with `SYNAPSE_MCP_FILES` set to the absolute path of a directory. Create an empty one for this. Do not use your home, a project or a directory that holds keys or settings: tools can send any file in it to the cluster and add new ones.
+- Leave approvals on for the tools that run commands.
+
+Where there is no login, such as in a container, set the variables in the environment of the server. They replace the login:
+
+```bash
+export SYNAPSE_URL=https://server.synapsecloud.dev
+export SYNAPSE_TOKEN=syn_admin_...
+```
+
+Then ask "list my Synapse nodes" to check the connection.
+
+## Claude Code
+
+Copy [`claude-code.json`](../examples/claude-code.json) to `.mcp.json` at the root of a project. It holds no secret and can be shared, and passes `SYNAPSE_URL` and `SYNAPSE_TOKEN` from the shell when they are set. Run `/mcp` to see the server.
+
+For all your projects, use the command:
+
+```bash
+claude mcp add --scope user --transport stdio synapse -- uvx synapsecloud-mcp
+```
+
+Reference: [Claude Code MCP](https://code.claude.com/docs/en/mcp).
+
+## Claude Desktop
+
+1. Open **Settings**, **Developer**, **Edit Config**.
+2. Merge [`claude-desktop.json`](../examples/claude-desktop.json) into the file.
+3. Quit the application completely and open it again.
+
+| System | File |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| Linux | `~/.config/Claude/claude_desktop_config.json` |
+
+If the server does not start, use the full path that `which uvx` prints as `command`.
+
+Reference: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
+
+## OpenAI Codex CLI
+
+Add [`codex.toml`](../examples/codex.toml) to `~/.codex/config.toml`. `env_vars` passes both variables from the shell when they are set, and `default_tools_approval_mode = "writes"` asks before every tool that is not read only.
+
+Reference: [Codex MCP](https://developers.openai.com/codex/mcp).
+
+## ChatGPT
+
+ChatGPT connects only to remote servers, with OAuth or without authentication. It cannot send a fixed bearer token, so it cannot use the HTTP transport directly. **Do not publish this server without authentication to work around that**: anyone who finds the address could run commands on your machines.
+
+Use the [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) of OpenAI. Its client runs on your machine, connects outward and adds the token on the way to the local server:
+
+1. Create a tunnel in the OpenAI Platform, associated with your ChatGPT workspace, and a runtime key for it. Install [`tunnel-client`](https://github.com/openai/tunnel-client).
+2. Start this server:
+
+   ```bash
+   export SYNAPSE_MCP_TOKEN=$(openssl rand -hex 32)
+
+   uvx synapsecloud-mcp --transport http
+   ```
+
+3. In another terminal, with the same `SYNAPSE_MCP_TOKEN`, run [`chatgpt-tunnel.sh`](../examples/chatgpt-tunnel.sh):
+
+   ```bash
+   export SYNAPSE_MCP_TOKEN=... TUNNEL_ID=tunnel_... CONTROL_PLANE_API_KEY=sk-...
+
+   ./examples/chatgpt-tunnel.sh
+   ```
+
+4. In [ChatGPT Plugins](https://chatgpt.com/plugins), choose **Add custom MCP server**, then **Tunnel**, and pick the tunnel. Choose **No authentication**: access is controlled by the tunnel and its workspace. Create the plugin and install it.
+
+Everyone in the workspace who can use the tunnel can run commands on your machines. ChatGPT asks before tools that are not read only.
+
+The other way is a gateway of yours with HTTPS and OAuth that checks the person and then sends `SYNAPSE_MCP_TOKEN` to this server.
+
+Reference: [Add a custom MCP server](https://developers.openai.com/api/docs/guides/developer-mode).
+
+## Gemini CLI
+
+Merge [`gemini-cli.json`](../examples/gemini-cli.json) into `~/.gemini/settings.json`, or `.gemini/settings.json` in a project. To use the variables in place of a login, list them in `env`: the CLI removes others whose names look like secrets. Keep `trust` as `false`, because `true` skips every confirmation.
+
+Reference: [MCP servers with Gemini CLI](https://geminicli.com/docs/tools/mcp-server/).
+
+## Cursor
+
+Copy [`cursor.json`](../examples/cursor.json) to `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project. It uses your login.
+
+The documentation at cursor.com now redirects to docs.grok.com, where the product is called Grok Build. The files keep the name `.cursor`.
+
+Reference: [Cursor MCP](https://cursor.com/docs/mcp).
+
+## VS Code
+
+Copy [`vscode.json`](../examples/vscode.json) to `.mcp.json` at the root of the workspace. It uses your login, and passes `SYNAPSE_URL` and `SYNAPSE_TOKEN` from the environment of VS Code when they are set. The file for Claude Code has the same format.
+
+Setups that still use `.vscode/mcp.json` can take [`vscode-legacy.json`](../examples/vscode-legacy.json). VS Code has deprecated that format and plans to remove it in February 2027.
+
+Reference: [MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+## Skills
+
+Copy the directories inside [`skills/`](../skills) to where your assistant looks for them:
+
+| Assistant | For you | For a project |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex CLI, Gemini CLI, Cursor | `~/.agents/skills/` | `.agents/skills/` |
+
+```bash
+mkdir -p ~/.agents/skills
+cp -R skills/* ~/.agents/skills/
+```
+
+## Problems
+
+| Message | Fix |
+|---|---|
+| `there is no login` | Run `synapse-mcp login` with the `uvx` command above, as the user that runs the assistant |
+| `not the address of the stored login` | Remove `SYNAPSE_URL`, or sign in to that address |
+| `the session ended` | Sign in again and restart the assistant |
+| `SYNAPSE_TOKEN holds a placeholder` | The assistant does not replace variables in this file. Check the format of its guide |
+| `SYNAPSE_TOKEN is a join token` | Use the admin token, `syn_admin_...` |
+| `server answered 401` | The token is wrong, or its session ended |
+| `this server has no cluster with this token` | Create the cluster with `synapse token --server` and the same address, or point `SYNAPSE_URL` to the server that has it |
+| `cannot reach` | Check `SYNAPSE_URL` and that the server is running |
+| A timeout on the first start | `uvx` is installing the package. Run the command once in a terminal |
