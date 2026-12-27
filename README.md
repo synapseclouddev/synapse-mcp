@@ -92,25 +92,25 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 
 | Tool | What it does | Marked as |
 |---|---|---|
-| `run_command` | Runs a command in a container, or directly where you allowed it, on one machine | Destructive |
-| `run_tests` | Splits a test suite over the machines | Destructive |
-| `run_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
-| `run_workflow` | Runs stages that depend on each other, with shards | Destructive |
-| `cancel_job`, `cancel_workflow` | Stops the work and kills its commands | Destructive |
-| `revoke_node` | Removes a machine for good | Destructive |
-| `drain_node`, `resume_node` | Stops and restarts new work on a machine | Write |
-| `save_task_output`, `save_job_outputs` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
-| `list_nodes` | Machines, their labels, state and use | Read only |
-| `get_cluster` | Address, owner, use and limits of the cluster and of the key | Read only |
-| `add_machine` | Commands that add a machine | Read only |
-| `list_jobs`, `get_job` | Jobs and their tasks | Read only |
-| `get_test_results` | Counts and failures of a test suite, joined from all its parts | Read only |
-| `get_task` | Events of a task, and what each machine lacks to run it | Read only |
-| `get_task_log` | Log of a command, also while it runs | Read only |
-| `get_task_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
-| `list_workflows`, `get_workflow` | Workflows and their stages | Read only |
+| `jobs_run` | Runs a command in a container, or directly where you allowed it, on one machine | Destructive |
+| `jobs_test` | Splits a test suite over the machines | Destructive |
+| `jobs_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
+| `workflows_run` | Runs stages that depend on each other, with shards | Destructive |
+| `jobs_cancel`, `workflows_cancel` | Stops the work and kills its commands | Destructive |
+| `nodes_revoke` | Removes a machine for good | Destructive |
+| `nodes_drain`, `nodes_resume` | Stops and restarts new work on a machine | Write |
+| `tasks_save`, `jobs_save` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
+| `nodes_list` | Machines, their labels, state and use | Read only |
+| `cluster_get` | Address, owner, use and limits of the cluster and of the key | Read only |
+| `nodes_add` | Commands that add a machine | Read only |
+| `jobs_list`, `jobs_get` | Jobs and their tasks | Read only |
+| `jobs_results` | Counts and failures of a test suite, joined from all its parts | Read only |
+| `tasks_get` | Events of a task, and what each machine lacks to run it | Read only |
+| `tasks_log` | Log of a command, also while it runs | Read only |
+| `tasks_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
+| `workflows_list`, `workflows_get` | Workflows and their stages | Read only |
 
-The hosted server has all of them except `save_task_output` and `save_job_outputs`, because it has no directory of yours.
+The hosted server has all of them except `tasks_save` and `jobs_save`, because it has no directory of yours.
 
 The marks are hints: the assistant decides whether to ask you before a call.
 
@@ -129,7 +129,7 @@ A key of an application limits what one assistant can do: the time, CPU and memo
 synapse key create --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 my-assistant
 ```
 
-`get_cluster` shows the limits of the key and its use today. The owner sees what each application ran with `list_jobs` and its `application`.
+`cluster_get` shows the limits of the key and its use today. The owner sees what each application ran with `jobs_list` and its `application`.
 
 The hosted server also takes a key where it asks for a token. A sign in through the dashboard never runs commands outside a container.
 
@@ -143,7 +143,7 @@ Name the folders that may be sent, in the environment of the server:
 claude mcp add --scope user --transport stdio --env SYNAPSE_MCP_PROJECTS=/path/to/project synapse -- uvx synapsecloud-mcp
 ```
 
-Then ask, for example, "run the tests of this project on the cluster". `run_command` and `run_workflow` take:
+Then ask, for example, "run the tests of this project on the cluster". `jobs_run` and `workflows_run` take:
 
 | Argument | Meaning |
 |---|---|
@@ -164,16 +164,16 @@ uvx synapsecloud-mcp push /path/to/project
 
 ## Long runs
 
-- **A run returns its id at once.** Follow it with `get_job` and `wait_secs`, or give `wait_secs` to the run itself when it is short. While a tool waits, it reports how many tasks ended.
+- **A run returns its id at once.** Follow it with `jobs_get` and `wait_secs`, or give `wait_secs` to the run itself when it is short. While a tool waits, it reports how many tasks ended.
 - **`request_key` makes a run safe to repeat.** After a lost connection, the same call with the same key finds the first run, for as long as the server keeps it. Another call with that key is refused.
-- **Failures come with their errors.** `get_job` adds the lines around the errors of the first tasks that failed, and `get_task_log` takes `errors_only`.
+- **Failures come with their errors.** `jobs_get` adds the lines around the errors of the first tasks that failed, and `tasks_log` takes `errors_only`.
 - **A log is read once.** Pass the `end` of an answer as `start` to get only what is new.
 
 They need Synapse 0.14 on the server. An older one ignores `request_key` and returns the last lines of the log.
 
 ## Tests on many machines
 
-"Run the tests of this project in parallel" makes the assistant call `run_tests` with your folder. It makes one part for each machine that can take one, or as many as `parts` says, and `get_test_results` joins their reports: the counts, and each failure with its message and the task that has its log.
+"Run the tests of this project in parallel" makes the assistant call `jobs_test` with your folder. It makes one part for each machine that can take one, or as many as `parts` says, and `jobs_results` joins their reports: the counts, and each failure with its message and the task that has its log.
 
 | `runner` | How the suite is split | Command, unless you give one |
 |---|---|---|
@@ -183,7 +183,7 @@ They need Synapse 0.14 on the server. An older one ignores `request_key` and ret
 | `custom` | By your command, from `SYNAPSE_SHARD`, which starts at 1, and `SYNAPSE_SHARDS`. It may write a JUnit report to `synapse-report.xml` | none |
 
 - **`setup`** runs before the tests in each part, such as `pip install -e .[test]`. The runner must be on the machine, or in the `image`.
-- **`cache`** names a folder that stays on each machine, so the next run does not download the dependencies again. `run_command` and the stages of `run_workflow` take it too. The path is in `SYNAPSE_CACHE`.
+- **`cache`** names a folder that stays on each machine, so the next run does not download the dependencies again. `jobs_run` and the stages of `workflows_run` take it too. The path is in `SYNAPSE_CACHE`.
 - **A stage reads the files of an earlier one** with `files_from`: they are in `needs/<stage>/<shard>/`.
 
 They need Synapse 0.14 on the server and on the machines.
@@ -196,7 +196,7 @@ uvx synapsecloud-mcp join-token
 
 `join-token` shows the secret that `synapse agent --token` takes to add a machine. It refuses to write to a file or a pipe.
 
-`add_machine` leaves that secret out. To let the assistant read it, set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1` in the environment of the server. The risk:
+`nodes_add` leaves that secret out. To let the assistant read it, set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1` in the environment of the server. The risk:
 
 - The token then reaches the provider of the assistant and the history of the conversation, and instructions hidden in a log or a result may try to copy it elsewhere.
 - Whoever has it can add a machine of their own, which then receives your commands, variables and input files, and can return false results.
@@ -204,7 +204,7 @@ uvx synapsecloud-mcp join-token
 
 Keeping it out of the tools does not hide it from your machines: `synapse agent` holds it, and a command outside a container can read it.
 
-`revoke_node` cannot be undone. For maintenance use `drain_node`.
+`nodes_revoke` cannot be undone. For maintenance use `nodes_drain`.
 
 ## Library
 
@@ -285,7 +285,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | `SYNAPSE_TOKEN` | the login | [Key of an application](#containers-and-limits), admin token, or a session token of the owner. Replaces the login |
 | `SYNAPSE_MCP_IMAGE` | none | Container image for the commands that name none |
 | `SYNAPSE_MCP_OUTSIDE_CONTAINERS` | off | `1` lets commands run [without a container](#containers-and-limits) |
-| `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `add_machine` return the join token. Read [the risk](#machines) first |
+| `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `nodes_add` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 | `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |
 
@@ -359,7 +359,7 @@ The page without a dashboard uses the token once, to open a session, and does no
 - **At an `http://` address the token can be read on the network.** Use `https://`, a VPN or the same machine.
 - **Logs and results can carry instructions meant for the assistant.** The server tells it to treat them as data, which reduces the risk and does not remove it. Keep approvals on.
 - **What you send is visible to the operator of the Synapse server**, and what the tools return is visible to the provider of the assistant.
-- `run_wasm` tasks run in a sandbox without network. The other runs do not.
+- `jobs_wasm` tasks run in a sandbox without network. The other runs do not.
 
 ## Privacy
 

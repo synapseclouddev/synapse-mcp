@@ -191,7 +191,7 @@ class Service:
         return dict(self.rpc(token, body).json()["result"])
 
     def machine(self, token: str) -> str:
-        return str(self.call(token, "list_nodes")["structuredContent"]["nodes"][0]["name"])
+        return str(self.call(token, "nodes_list")["structuredContent"]["nodes"][0]["name"])
 
 
 def answer(response: httpx2.Response) -> dict[str, str]:
@@ -642,7 +642,7 @@ def test_a_session_ended_on_the_server_ends_the_access(service: Service) -> None
     tokens = service.tokens()
     service.synapse.sessions.clear()
 
-    result = service.call(tokens["access_token"], "list_nodes")
+    result = service.call(tokens["access_token"], "nodes_list")
 
     assert result["isError"] is True
     assert "connect Synapse again" in result["content"][0]["text"]
@@ -650,7 +650,7 @@ def test_a_session_ended_on_the_server_ends_the_access(service: Service) -> None
 
 
 def test_an_error_never_shows_the_session(service: Service) -> None:
-    result = service.call(service.tokens()["access_token"], "get_cluster")
+    result = service.call(service.tokens()["access_token"], "cluster_get")
 
     assert result["isError"] is True
     assert "syn_session_" not in json.dumps(result)
@@ -660,7 +660,7 @@ def test_the_hosted_server_has_no_files(service: Service) -> None:
     tools = service.rpc(service.tokens()["access_token"]).json()["result"]["tools"]
 
     assert len(tools) == 20
-    assert "save_task_output" not in {tool["name"] for tool in tools}
+    assert "tasks_save" not in {tool["name"] for tool in tools}
     assert all(tool["title"] and "readOnlyHint" in tool["annotations"] for tool in tools)
 
 

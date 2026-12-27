@@ -44,7 +44,7 @@ from synapse_mcp.types import SentProject
 
 def register(server: MCPServer, cluster: Cluster, files: Files, containers: Containers) -> None:
     @tool(server, "Run a command", RUN)
-    async def run_command(
+    async def jobs_run(
         context: Context,
         command: Command,
         placement: Placement | None = None,
@@ -64,7 +64,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         """Run a command in a container, or directly where the user allowed it, on one machine of the cluster.
 
         It runs once, in a temporary copy of the project folder or in an empty directory.
-        Returns the job at once: follow it with get_job. For a short command give wait_secs, and the answer
+        Returns the job at once: follow it with jobs_get. For a short command give wait_secs, and the answer
         has the end of the log, or its errors when it failed. The files it brings back are in the outputs of
         its task. When a folder is sent, `sent` names its project and the files left out.
         """
@@ -92,7 +92,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         )
 
     @tool(server, "Run tests in parallel", RUN)
-    async def run_tests(
+    async def jobs_test(
         context: Context,
         runner: Annotated[
             Runner,
@@ -130,7 +130,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         """Split a test suite over the machines of the cluster and join the results.
 
         Each part starts in its own copy of the project folder, in a container of `image`. Returns the job at once:
-        follow it with get_test_results, which gives the counts and the failures of all the parts.
+        follow it with jobs_results, which gives the counts and the failures of all the parts.
         """
         image = await containers.choose(cluster, image)
         sent = await send_folder(cluster, files, folder, project)
@@ -158,7 +158,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         )
 
     @tool(server, "Run a WebAssembly module", RUN)
-    async def run_wasm(
+    async def jobs_wasm(
         context: Context,
         module: Annotated[
             Module, Field(description="A wasm32-wasip1 module: give one of base64, path or sha")
@@ -180,7 +180,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         """Run a WebAssembly module on input files, in a sandbox without network.
 
         The module reads /in and writes /out. Returns the job, whose tasks list their output files. Read
-        them with get_task_output.
+        them with tasks_output.
         """
         items = inputs or []
 
@@ -207,7 +207,7 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         )
 
     @tool(server, "Run a workflow", RUN)
-    async def run_workflow(
+    async def workflows_run(
         context: Context,
         stages: Annotated[list[Stage], Field(min_length=1)],
         folder: Folder = None,
@@ -241,12 +241,12 @@ def register(server: MCPServer, cluster: Cluster, files: Files, containers: Cont
         )
 
     @tool(server, "Cancel a job", CANCEL)
-    async def cancel_job(job_id: str) -> dict[str, Any]:
-        """Stop a job sent with run_command or run_wasm: kill what runs and start nothing else."""
+    async def jobs_cancel(job_id: str) -> dict[str, Any]:
+        """Stop a job sent with jobs_run or jobs_wasm: kill what runs and start nothing else."""
         return dict(await cluster.cancel(job_id))
 
     @tool(server, "Cancel a workflow", CANCEL)
-    async def cancel_workflow(workflow_id: str) -> dict[str, Any]:
+    async def workflows_cancel(workflow_id: str) -> dict[str, Any]:
         """Stop a workflow: kill its running commands and start nothing else."""
         return dict(await cluster.cancel_workflow(workflow_id))
 

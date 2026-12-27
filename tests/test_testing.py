@@ -130,8 +130,8 @@ def test_a_suite_is_checked() -> None:
 @pytest.mark.anyio
 async def test_the_suite_becomes_one_job(server: MCPServer, synapse: FakeSynapse) -> None:
     arguments: dict[str, Any] = {"parts": 3, "cache": "py", "env": {"A": "b"}, "request_key": "tests"}
-    first = await call(server, "run_tests", **arguments)
-    again = await call(server, "run_tests", **arguments)
+    first = await call(server, "jobs_test", **arguments)
+    again = await call(server, "jobs_test", **arguments)
 
     assert (first["total"], again["job_id"], again["repeated"]) == (3, first["job_id"], True)
     assert [task["env"]["SYNAPSE_SHARD"] for task in synapse.tasks] == ["1", "2", "3"]
@@ -143,37 +143,37 @@ async def test_the_suite_becomes_one_job(server: MCPServer, synapse: FakeSynapse
 
     synapse.status = "failed"
     synapse.outputs = {JUNIT: XML}
-    results = (await call(server, "get_test_results", job_id=first["job_id"]))["results"]
+    results = (await call(server, "jobs_results", job_id=first["job_id"]))["results"]
 
     assert (results["tests"], results["failed"], results["parts_without_report"]) == (12, 6, [])
 
     synapse.outputs = {}
-    results = (await call(server, "get_test_results", job_id=first["job_id"]))["results"]
+    results = (await call(server, "jobs_results", job_id=first["job_id"]))["results"]
 
     assert (results["tests"], results["parts_without_report"]) == (0, [1, 2, 3])
 
 
 @pytest.mark.anyio
 async def test_a_repeated_suite_keeps_its_parts(server: MCPServer, synapse: FakeSynapse) -> None:
-    await call(server, "run_tests", parts=3, request_key="tests")
-    again = await call(server, "run_tests", request_key="tests")
+    await call(server, "jobs_test", parts=3, request_key="tests")
+    again = await call(server, "jobs_test", request_key="tests")
 
     assert (again["total"], again["repeated"]) == (3, True)
 
 
 @pytest.mark.anyio
 async def test_there_is_one_part_for_each_machine(server: MCPServer, synapse: FakeSynapse) -> None:
-    await call(server, "run_tests", runner="custom", command="./test.sh")
+    await call(server, "jobs_test", runner="custom", command="./test.sh")
 
     assert len(synapse.tasks) == 1
-    assert "needs a command" in await refuse(server, "run_tests", runner="custom")
+    assert "needs a command" in await refuse(server, "jobs_test", runner="custom")
 
 
 @pytest.mark.anyio
 async def test_a_stage_takes_the_files_of_another(server: MCPServer, synapse: FakeSynapse) -> None:
     build = {"name": "build", "command": "make", "artifacts": ["dist/*"], "cache": "c"}
     ship = {"name": "ship", "command": "ls", "needs": ["build"], "files_from": ["build"]}
-    await call(server, "run_workflow", stages=[build, ship])
+    await call(server, "workflows_run", stages=[build, ship])
     stages = synapse.workflows["wf-1"]["stages"]
 
     assert (stages[0]["cache"], stages[1]["files_from"]) == ("c", ["build"])

@@ -16,7 +16,7 @@ HIDDEN = ("history", "reputation")
 
 def register(server: MCPServer, cluster: Cluster) -> None:
     @tool(server, "List machines", READ)
-    async def list_nodes() -> dict[str, Any]:
+    async def nodes_list() -> dict[str, Any]:
         """List the machines of the cluster with their system, labels, memory, state and current use.
 
         Commands run only where shell is true, and in containers only where the label docker is. A drained machine takes no new work.
@@ -26,7 +26,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return {"nodes": [{k: v for k, v in node.items() if k not in HIDDEN} for node in nodes]}
 
     @tool(server, "Read a job", READ)
-    async def get_job(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+    async def jobs_get(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a job and of each of its tasks, with their outcome and output files.
 
         When it failed, `errors` has the lines around the errors of the first tasks that failed.
@@ -36,7 +36,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return await with_errors(cluster, dict(job))
 
     @tool(server, "List jobs", READ)
-    async def list_jobs(
+    async def jobs_list(
         status: Literal["running", "queued", "done", "failed"] | None = None,
         search: Annotated[str | None, Field(description="Part of the job id")] = None,
         node: Annotated[str | None, Field(description="Name of a machine that ran a task of the job")] = None,
@@ -55,12 +55,12 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return dict(page)
 
     @tool(server, "Read a task", READ)
-    async def get_task(task_id: TaskId) -> dict[str, Any]:
+    async def tasks_get(task_id: TaskId) -> dict[str, Any]:
         """Read one task with its events and, while it waits, what each machine lacks to run it."""
         return dict(await cluster.task(task_id))
 
     @tool(server, "Read the log of a task", READ)
-    async def get_task_log(
+    async def tasks_log(
         job_id: str,
         task_id: TaskId,
         max_bytes: Annotated[int, Field(ge=1, le=128 << 10)] = 16 << 10,
@@ -95,16 +95,16 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         return dict(chunk)
 
     @tool(server, "Read test results", READ)
-    async def get_test_results(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Join the reports of a job of run_tests: counts, and the failures with the task of each.
+    async def jobs_results(context: Context, job_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+        """Join the reports of a job of jobs_test: counts, and the failures with the task of each.
 
         While parts still run, `results` covers those that ended. A part in parts_without_report failed before
-        its tests ended: read its log with get_task_log and errors_only.
+        its tests ended: read its log with tasks_log and errors_only.
         """
         return dict(await cluster.test_results(job_id, wait=wait_secs, progress=context.report_progress))
 
     @tool(server, "Read an output file", READ)
-    async def get_task_output(
+    async def tasks_output(
         task_id: TaskId,
         name: str,
         max_bytes: Annotated[int, Field(ge=1, le=1 << 20)] = 256 << 10,
@@ -120,22 +120,22 @@ def register(server: MCPServer, cluster: Cluster) -> None:
             return {**answer, "encoding": "base64", "content": base64.b64encode(content).decode()}
 
     @tool(server, "Read a workflow", READ)
-    async def get_workflow(context: Context, workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
+    async def workflows_get(context: Context, workflow_id: str, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a workflow and of each stage, with the reason it waits or failed.
 
-        For the errors of a stage that failed, call get_job with its job_id.
+        For the errors of a stage that failed, call jobs_get with its job_id.
         """
         return dict(await cluster.workflow(workflow_id, wait=wait_secs, progress=context.report_progress))
 
     @tool(server, "List workflows", READ)
-    async def list_workflows() -> dict[str, Any]:
+    async def workflows_list() -> dict[str, Any]:
         """List the most recent workflows."""
         return {"workflows": await cluster.workflows()}
 
 
 def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Save an output file", SAVE)
-    async def save_task_output(
+    async def tasks_save(
         task_id: TaskId,
         name: str,
         path: Annotated[str, Field(description="New file inside the SYNAPSE_MCP_FILES directory")],
@@ -147,7 +147,7 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
         return {"task_id": task_id, "name": name, "size": len(content), "path": str(saved)}
 
     @tool(server, "Save the files of a job", SAVE)
-    async def save_job_outputs(
+    async def jobs_save(
         job_id: str,
         folder: Annotated[str, Field(description="New folder inside the SYNAPSE_MCP_FILES directory")],
         wait_secs: Wait = 0,

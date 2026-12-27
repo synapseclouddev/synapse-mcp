@@ -21,21 +21,21 @@ def logs(synapse: FakeSynapse) -> list[dict[str, str]]:
 
 
 async def test_the_same_key_runs_once(server: MCPServer, synapse: FakeSynapse) -> None:
-    first = await call(server, "run_command", command="make", request_key="build 1")
-    again = await call(server, "run_command", command="make", request_key="build 1")
-    other = await call(server, "run_command", command="make", request_key="build 2")
+    first = await call(server, "jobs_run", command="make", request_key="build 1")
+    again = await call(server, "jobs_run", command="make", request_key="build 1")
+    other = await call(server, "jobs_run", command="make", request_key="build 2")
 
     assert first["job_id"] == again["job_id"] != other["job_id"]
     assert ("repeated" in first, again["repeated"]) == (False, True)
     assert len(synapse.tasks) == 2
-    assert "something else" in await refuse(server, "run_command", command="ls", request_key="build 1")
+    assert "something else" in await refuse(server, "jobs_run", command="ls", request_key="build 1")
 
 
 async def test_a_lost_answer_does_not_run_twice(server: MCPServer, synapse: FakeSynapse) -> None:
     arguments: dict[str, Any] = {"command": "make", "request_key": "build"}
-    await call(server, "run_command", **arguments)
+    await call(server, "jobs_run", **arguments)
     synapse.ready.clear()
-    await call(server, "run_command", **arguments)
+    await call(server, "jobs_run", **arguments)
 
     assert (len(synapse.tasks), synapse.ready) == (1, [1])
 
@@ -47,35 +47,35 @@ async def test_every_batch_has_its_own_key(server: MCPServer, synapse: FakeSynap
         "batch_size": 1,
         "request_key": "resize",
     }
-    first = await call(server, "run_wasm", **arguments)
-    again = await call(server, "run_wasm", **arguments)
+    first = await call(server, "jobs_wasm", **arguments)
+    again = await call(server, "jobs_wasm", **arguments)
 
     assert [task["request_key"] for task in synapse.tasks] == ["resize/0", "resize/1"]
     assert (first["total"], again["total"], again["repeated"]) == (2, 2, True)
 
 
 async def test_a_workflow_carries_the_key(server: MCPServer, synapse: FakeSynapse) -> None:
-    await call(server, "run_workflow", stages=[{"name": "a", "command": "make"}], request_key="nightly")
-    await call(server, "run_workflow", stages=[{"name": "a", "command": "make"}])
+    await call(server, "workflows_run", stages=[{"name": "a", "command": "make"}], request_key="nightly")
+    await call(server, "workflows_run", stages=[{"name": "a", "command": "make"}])
 
     assert synapse.workflows["wf-1"]["request_key"] == "nightly"
     assert "request_key" not in synapse.workflows["wf-2"]
 
 
 async def test_a_log_is_read_from_a_position(server: MCPServer, synapse: FakeSynapse) -> None:
-    await call(server, "get_task_log", job_id="j", task_id=1, start=6, wait_secs=5, max_bytes=100)
-    await call(server, "get_task_log", job_id="j", task_id=1, errors_only=True, max_bytes=100)
+    await call(server, "tasks_log", job_id="j", task_id=1, start=6, wait_secs=5, max_bytes=100)
+    await call(server, "tasks_log", job_id="j", task_id=1, errors_only=True, max_bytes=100)
 
     assert logs(synapse) == [{"bytes": "100", "from": "6", "wait": "5"}, {"bytes": "100", "errors": "true"}]
 
-    await refuse(server, "get_task_log", job_id="j", task_id=1, start=6, before=9)
-    await refuse(server, "get_task_log", job_id="j", task_id=1, start=6, errors_only=True)
+    await refuse(server, "tasks_log", job_id="j", task_id=1, start=6, before=9)
+    await refuse(server, "tasks_log", job_id="j", task_id=1, start=6, errors_only=True)
 
 
 async def test_a_failure_brings_its_errors(server: MCPServer, synapse: FakeSynapse) -> None:
     synapse.status = "failed"
-    run = await call(server, "run_command", command="make")
-    job = await call(server, "get_job", job_id=run["job_id"])
+    run = await call(server, "jobs_run", command="make")
+    job = await call(server, "jobs_get", job_id=run["job_id"])
 
     assert run["log"]["text"] == LOG
     assert job["errors"] == [{"task_id": 1, "text": LOG}]
@@ -83,7 +83,7 @@ async def test_a_failure_brings_its_errors(server: MCPServer, synapse: FakeSynap
 
     synapse.status = "done"
 
-    assert "errors" not in await call(server, "get_job", job_id=run["job_id"])
+    assert "errors" not in await call(server, "jobs_get", job_id=run["job_id"])
 
 
 async def test_the_wait_tells_its_progress(server: MCPServer, synapse: FakeSynapse) -> None:
@@ -95,7 +95,7 @@ async def test_the_wait_tells_its_progress(server: MCPServer, synapse: FakeSynap
         synapse.status = "done"
 
     async with Client(server) as client:
-        await client.call_tool("run_command", {"command": "make", "wait_secs": 30}, progress_callback=report)
+        await client.call_tool("jobs_run", {"command": "make", "wait_secs": 30}, progress_callback=report)
 
     assert seen == [(0, 1, "1 running, 0 failed")]
 
@@ -110,6 +110,6 @@ async def test_a_lost_upload_is_sent_again(
     monkeypatch.setattr("synapse_mcp.client.anyio.sleep", skip)
     synapse.failures = [httpx2.Response(200, json={}), httpx2.ReadError("lost")]
 
-    await call(server, "run_command", command="make", folder=".")
+    await call(server, "jobs_run", command="make", folder=".")
 
     assert len(synapse.tasks) == 1

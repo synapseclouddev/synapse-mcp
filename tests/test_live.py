@@ -122,13 +122,13 @@ def stdio(cluster: dict[str, str]) -> Client:
 
 async def test_command_over_stdio(cluster: dict[str, str]) -> None:
     async with stdio(cluster) as client:
-        nodes = (await call(client, "list_nodes"))["nodes"]
+        nodes = (await call(client, "nodes_list"))["nodes"]
         answer = await call(
-            client, "run_command", command='echo "hello $WHO"', env={"WHO": "live"}, wait_secs=30
+            client, "jobs_run", command='echo "hello $WHO"', env={"WHO": "live"}, wait_secs=30
         )
-        failed = await call(client, "run_command", command="echo broken; exit 3", wait_secs=30)
-        task = await call(client, "get_task", task_id=failed["tasks"][0]["task_id"])
-        jobs = await call(client, "list_jobs")
+        failed = await call(client, "jobs_run", command="echo broken; exit 3", wait_secs=30)
+        task = await call(client, "tasks_get", task_id=failed["tasks"][0]["task_id"])
+        jobs = await call(client, "jobs_list")
 
     assert [node["name"] for node in nodes] == ["live"]
     assert (answer["done"], answer["log"]["text"].strip()) == (1, "hello live")
@@ -152,15 +152,15 @@ async def test_the_key_of_an_application(cluster: dict[str, str]) -> None:
 
     async with stdio(key("free", outside_containers=True, max_secs=60)) as client:
         answer = await call(
-            client, "run_command", command="echo mine", timeout_secs=60, request_key="k", wait_secs=30
+            client, "jobs_run", command="echo mine", timeout_secs=60, request_key="k", wait_secs=30
         )
-        slow = await client.call_tool("run_command", {"command": "echo slow", "timeout_secs": 61})
-        jobs = await call(client, "list_jobs")
-        details = await call(client, "get_cluster")
+        slow = await client.call_tool("jobs_run", {"command": "echo slow", "timeout_secs": 61})
+        jobs = await call(client, "jobs_list")
+        details = await call(client, "cluster_get")
 
     async with stdio(key("strict")) as client:
-        refused = await client.call_tool("run_command", {"command": "echo outside"})
-        none = await call(client, "list_jobs")
+        refused = await client.call_tool("jobs_run", {"command": "echo outside"})
+        none = await call(client, "jobs_list")
 
     assert answer["log"]["text"].strip() == "mine"
     assert "60 seconds" in str(slow.content)
@@ -177,12 +177,12 @@ async def test_workflow_over_stdio(cluster: dict[str, str]) -> None:
     ]
 
     async with stdio(cluster) as client:
-        answer = await call(client, "run_workflow", stages=stages, wait_secs=40)
-        job = await call(client, "get_job", job_id=answer["stages"][1]["job_id"])
-        log = await call(client, "get_task_log", job_id=job["job_id"], task_id=job["tasks"][0]["task_id"])
+        answer = await call(client, "workflows_run", stages=stages, wait_secs=40)
+        job = await call(client, "jobs_get", job_id=answer["stages"][1]["job_id"])
+        log = await call(client, "tasks_log", job_id=job["job_id"], task_id=job["tasks"][0]["task_id"])
 
-        long = await call(client, "run_workflow", stages=[{"name": "long", "command": "sleep 300"}])
-        cancelled = await call(client, "cancel_workflow", workflow_id=long["id"])
+        long = await call(client, "workflows_run", stages=[{"name": "long", "command": "sleep 300"}])
+        cancelled = await call(client, "workflows_cancel", workflow_id=long["id"])
 
     assert answer["status"] == "done"
     assert log["text"].strip() == "after"
@@ -201,25 +201,25 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
     async with stdio(cluster) as client:
         answer = await call(
             client,
-            "run_command",
+            "jobs_run",
             command=command,
             folder="project",
             artifacts=["dist/*"],
             return_patch=True,
             wait_secs=40,
         )
-        saved = await call(client, "save_job_outputs", job_id=answer["job_id"], folder="saved")
-        again = await call(client, "run_command", command="true", folder="project", wait_secs=40)
+        saved = await call(client, "jobs_save", job_id=answer["job_id"], folder="saved")
+        again = await call(client, "jobs_run", command="true", folder="project", wait_secs=40)
         keyed = {"command": "echo ok; echo 'error: broken'; exit 1", "request_key": "live"}
-        first = await call(client, "run_command", **keyed, wait_secs=40)
-        repeated = await call(client, "run_command", **keyed)
-        errors = (await call(client, "get_job", job_id=first["job_id"]))["errors"]
+        first = await call(client, "jobs_run", **keyed, wait_secs=40)
+        repeated = await call(client, "jobs_run", **keyed)
+        errors = (await call(client, "jobs_get", job_id=first["job_id"]))["errors"]
         rest = await call(
-            client, "get_task_log", job_id=first["job_id"], task_id=first["tasks"][0]["task_id"], start=3
+            client, "tasks_log", job_id=first["job_id"], task_id=first["tasks"][0]["task_id"], start=3
         )
 
-        long = await call(client, "run_command", command="sleep 300", wait_secs=0)
-        cancelled = await call(client, "cancel_job", job_id=long["job_id"])
+        long = await call(client, "jobs_run", command="sleep 300", wait_secs=0)
+        cancelled = await call(client, "jobs_cancel", job_id=long["job_id"])
 
     assert (answer["finished"], answer["failed"]) == (True, 1)
     assert ".gitignore" in answer["log"]["text"] and ".env" not in answer["log"]["text"]
@@ -247,25 +247,25 @@ async def test_a_suite_over_stdio(cluster: dict[str, str]) -> None:
     async with stdio(cluster) as client:
         run = await call(
             client,
-            "run_tests",
+            "jobs_test",
             command=f"'{sys.executable}' -m pytest -p no:cacheprovider",
             setup='echo seen >> "$SYNAPSE_CACHE/runs"',
             folder="suite",
             parts=2,
             cache="live",
         )
-        job = await call(client, "get_test_results", job_id=run["job_id"], wait_secs=45)
-        single = await call(client, "run_tests", command="true", folder="suite")
+        job = await call(client, "jobs_results", job_id=run["job_id"], wait_secs=45)
+        single = await call(client, "jobs_test", command="true", folder="suite")
         kept = await call(
-            client, "run_command", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40
+            client, "jobs_run", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40
         )
         stages = [
             {"name": "build", "command": "echo part $SYNAPSE_SHARD > a", "shards": 2, "artifacts": ["a"]},
             {"name": "join", "command": "cat needs/build/*/a", "needs": ["build"], "files_from": ["build"]},
         ]
-        joined = await call(client, "run_workflow", stages=stages, wait_secs=45)
-        last = await call(client, "get_job", job_id=joined["stages"][1]["job_id"])
-        log = await call(client, "get_task_log", job_id=last["job_id"], task_id=last["tasks"][0]["task_id"])
+        joined = await call(client, "workflows_run", stages=stages, wait_secs=45)
+        last = await call(client, "jobs_get", job_id=joined["stages"][1]["job_id"])
+        log = await call(client, "tasks_log", job_id=last["job_id"], task_id=last["tasks"][0]["task_id"])
 
     results = job["results"]
 
@@ -287,7 +287,7 @@ async def test_wasm_over_stdio(cluster: dict[str, str]) -> None:
     async with stdio(cluster) as client:
         answer = await call(
             client,
-            "run_wasm",
+            "jobs_wasm",
             module={"path": "task.wasm"},
             inputs=[{"name": "one.png", "path": "one.png"}],
             args=["/in", "/out", "16"],
@@ -296,7 +296,7 @@ async def test_wasm_over_stdio(cluster: dict[str, str]) -> None:
         task = answer["tasks"][0]
 
         await call(
-            client, "save_task_output", task_id=task["task_id"], name=task["outputs"][0], path="small/one.png"
+            client, "tasks_save", task_id=task["task_id"], name=task["outputs"][0], path="small/one.png"
         )
 
     assert answer["done"] == 1
@@ -323,7 +323,7 @@ async def test_command_over_http(cluster: dict[str, str]) -> None:
                 time.sleep(0.1)
 
         async with Client(url, auth=Bearer(gate)) as client:
-            answer = await call(client, "run_command", command="echo over http", wait_secs=30)
+            answer = await call(client, "jobs_run", command="echo over http", wait_secs=30)
 
         assert answer["log"]["text"].strip() == "over http"
 
@@ -344,17 +344,17 @@ class Bearer(httpx2.Auth):
 
 async def test_machine_tools_over_stdio(cluster: dict[str, str]) -> None:
     async with stdio(cluster) as client:
-        info = await call(client, "get_cluster")
-        guide = await call(client, "add_machine")
-        key = (await call(client, "list_nodes"))["nodes"][0]["key"]
+        info = await call(client, "cluster_get")
+        guide = await call(client, "nodes_add")
+        key = (await call(client, "nodes_list"))["nodes"][0]["key"]
 
-        await call(client, "drain_node", key=key)
-        drained = (await call(client, "list_nodes"))["nodes"][0]["drained"]
-        await call(client, "resume_node", key=key)
-        resumed = (await call(client, "list_nodes"))["nodes"][0]["drained"]
+        await call(client, "nodes_drain", key=key)
+        drained = (await call(client, "nodes_list"))["nodes"][0]["drained"]
+        await call(client, "nodes_resume", key=key)
+        resumed = (await call(client, "nodes_list"))["nodes"][0]["drained"]
 
-        await call(client, "revoke_node", key=key)
-        left = (await call(client, "list_nodes"))["nodes"]
+        await call(client, "nodes_revoke", key=key)
+        left = (await call(client, "nodes_list"))["nodes"]
 
     assert info["nodes"] == 1
     assert "syn_join_" not in json.dumps([info, guide])
@@ -414,11 +414,11 @@ def test_people_sign_in_with_a_real_server(cluster: dict[str, str], address: str
             assert service.enter("syn_admin_" + os.urandom(32).hex()).status_code == 401
 
         tokens = [connect(email) for email in emails]
-        owners = [service.call(it["access_token"], "get_cluster")["structuredContent"] for it in tokens]
+        owners = [service.call(it["access_token"], "cluster_get")["structuredContent"] for it in tokens]
         fresh = service.refresh(tokens[0]["refresh_token"]).json()
 
         assert [owner["email"] for owner in owners] == emails
-        assert service.call(fresh["access_token"], "list_nodes")["structuredContent"] == {"nodes": []}
+        assert service.call(fresh["access_token"], "nodes_list")["structuredContent"] == {"nodes": []}
 
         client.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})
 
