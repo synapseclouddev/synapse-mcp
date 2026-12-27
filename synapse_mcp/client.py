@@ -45,17 +45,24 @@ class Client:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def sign_in(self, email: str, password: str, visitor: str = "") -> str:
-        """`visitor` is the address of the person, for the limits of the server on sign in attempts."""
-        body = {"email": email, "password": password}
-        headers = {"X-Synapse-Visitor": visitor} if visitor else {}
-        answer = await self._json("POST", "/v1/sessions", json=body, headers=headers)
+    async def sign_in(self, email: str, password: str) -> str:
+        return await self._open("/v1/sessions", {"email": email, "password": password}, "token")
+
+    async def share_session(self, secret_sha256: str) -> str:
+        """Offers a session to whoever holds the secret of this digest, and returns the code for it."""
+        return await self._open("/v1/sessions/share", {"secret_sha256": secret_sha256}, "code")
+
+    async def claim_session(self, code: str, secret: str) -> str:
+        return await self._open("/v1/sessions/claim", {"code": code, "secret": secret}, "token")
+
+    async def _open(self, path: str, body: dict[str, str], name: str) -> str:
+        answer = await self._json("POST", path, json=body)
 
         try:
-            return str(answer["token"])
+            return str(answer[name])
 
         except (KeyError, TypeError):
-            raise SynapseError(f"{self.url} did not answer as a Synapse server") from None
+            raise SynapseError(f"{self.url} is not a Synapse server that opens sessions") from None
 
     async def sign_out(self) -> None:
         await self._request("POST", "/v1/sessions/end")

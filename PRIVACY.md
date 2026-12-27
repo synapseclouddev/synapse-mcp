@@ -4,13 +4,15 @@ This policy covers synapse-mcp, the library and MCP server published as `synapse
 
 ## The hosted server
 
-- **When you connect**, you type your email and password in a page of `mcp.synapsecloud.dev`. It passes them to `https://server.synapsecloud.dev` to open a session, and neither stores them nor shows them to the assistant.
+- **When you connect**, you sign in and agree in the dashboard, `https://app.synapsecloud.dev`. The hosted server never receives your password: it gets a code that works once, and exchanges it at `https://server.synapsecloud.dev` for a session of its own. A cookie on `mcp.synapsecloud.dev`, for 15 minutes at most, makes sure that you return in the browser you left from.
 - **While you are connected**, it keeps that session and digests of the tokens of the assistant in memory, for 7 days at most. They are gone when you disconnect or when the server restarts.
 - **When the assistant calls a tool**, it passes the commands, variables, modules and inputs to `server.synapsecloud.dev`, and the results back to the assistant. It stores neither.
-- **To limit attempts to sign in**, it counts them by IP address and email in memory, over 15 minutes. It passes the IP address to `server.synapsecloud.dev` for the same purpose.
+- **To limit attempts to connect**, it counts them by IP address in memory, over 15 minutes.
 - Its log says that something was refused or revoked, without the email, the address, the commands or the results.
 
 The data is not sold, not used for advertising and not used to build profiles. The [privacy policy of Synapse Cloud](https://app.synapsecloud.dev/privacy) says what `server.synapsecloud.dev` keeps, for how long, and what your rights are.
+
+Someone else can run the same software for a server of their own. Without a dashboard, its page asks for the admin token of the cluster, uses it once to open a session and does not store it. Whoever runs that server answers for it.
 
 The rest of this policy covers the package you run yourself, except for what the Synapse server keeps, which is the same in both cases.
 

@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 
 from synapse_mcp.config import OAuthConfig
 from synapse_mcp.oauth.app import create_app
-from tests.test_oauth import CLAUDE, ISSUER, Service, Synapse, documents
+from tests.test_oauth import CLAUDE, DASHBOARD, ISSUER, Service, Synapse, answer, documents
 
 BINARY = os.environ.get("SYNAPSE_TEST_BINARY", "")
 MODULE = os.environ.get("SYNAPSE_TEST_MODULE", "")
@@ -278,28 +278,63 @@ async def test_machine_tools_over_stdio(cluster: dict[str, str]) -> None:
     assert (drained, resumed, left) == (True, False, [])
 
 
-def test_people_sign_in_with_a_real_server(cluster: dict[str, str]) -> None:
-    url = cluster["SYNAPSE_URL"]
-    password = os.urandom(16).hex()
-    emails = ("ana@example.com", "eva@example.com")
+class Dashboard(Synapse):
+    """Signs people in to a real server, as the dashboard does."""
 
-    for email in emails:
-        admin = {"Authorization": "Bearer syn_admin_" + os.urandom(32).hex()}
+    def __init__(self, url: str) -> None:
+        super().__init__()
+
+        self.url = url
+        self.owners: dict[str, tuple[str, str]] = {}
+
+    def create(self, email: str) -> str:
+        admin, password = "syn_admin_" + os.urandom(32).hex(), os.urandom(16).hex()
         owner = {"email": email, "password": password}
-        httpx2.post(f"{url}/v1/cluster", json=owner, headers=admin).raise_for_status()
 
-    app = create_app(OAuthConfig(url, ISSUER), documents=httpx2.MockTransport(documents))
+        httpx2.post(f"{self.url}/v1/cluster", json=owner, headers=bearer(admin)).raise_for_status()
+        session = httpx2.post(f"{self.url}/v1/sessions", json=owner).raise_for_status().json()["token"]
+        self.owners[email] = (admin, session)
+
+        return admin
+
+    def share(self, email: str, secret_sha256: str) -> str:
+        response = httpx2.post(
+            f"{self.url}/v1/sessions/share",
+            json={"secret_sha256": secret_sha256},
+            headers=bearer(self.owners[email][1]),
+        )
+
+        return str(response.raise_for_status().json()["code"])
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.parametrize("address", [DASHBOARD, ""], ids=["dashboard", "token"])
+def test_people_sign_in_with_a_real_server(cluster: dict[str, str], address: str) -> None:
+    url = cluster["SYNAPSE_URL"]
+    dashboard = Dashboard(url)
+    emails = [f"{name}-{os.urandom(4).hex()}@example.com" for name in ("ana", "eva")]
+    admins = {email: dashboard.create(email) for email in emails}
+    app = create_app(OAuthConfig(url, ISSUER, address), documents=httpx2.MockTransport(documents))
 
     with TestClient(app, base_url=ISSUER, follow_redirects=False) as client:
-        service = Service(client, Synapse())
+        service = Service(client, dashboard)
 
-        assert service.allow(emails[0], "wrong").status_code == 401
+        def connect(email: str) -> dict[str, Any]:
+            back = service.allow(email) if address else service.enter(admins[email])
 
-        tokens = [service.exchange(service.code(email, password=password)).json() for email in emails]
+            return dict(service.exchange(answer(back)["code"]).json())
+
+        if not address:
+            assert service.enter("syn_admin_" + os.urandom(32).hex()).status_code == 401
+
+        tokens = [connect(email) for email in emails]
         owners = [service.call(it["access_token"], "get_cluster")["structuredContent"] for it in tokens]
         fresh = service.refresh(tokens[0]["refresh_token"]).json()
 
-        assert [owner["email"] for owner in owners] == list(emails)
+        assert [owner["email"] for owner in owners] == emails
         assert service.call(fresh["access_token"], "list_nodes")["structuredContent"] == {"nodes": []}
 
         client.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})

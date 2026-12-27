@@ -9,6 +9,7 @@ from synapse_mcp.errors import ConfigError
 from synapse_mcp.store import Credentials
 
 DEFAULT_URL = "https://server.synapsecloud.dev"
+DEFAULT_DASHBOARD = "https://app.synapsecloud.dev"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 JOIN_PREFIX = "syn_join_"
@@ -45,10 +46,11 @@ class HttpConfig:
 
 @dataclass(frozen=True)
 class OAuthConfig:
-    """The hosted server. It holds no token: each person signs in."""
+    """A server for many people. It holds no token: each person signs in, in the dashboard when there is one."""
 
     url: str
     issuer: str
+    dashboard: str = ""
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
     clients: tuple[str, ...] = CLIENTS
@@ -132,9 +134,16 @@ def read_oauth_config(
         if env.get(name, "").strip():
             raise ConfigError(f"{name} cannot be set with the oauth transport: many people share this server")
 
+    url = _reachable(env.get("SYNAPSE_URL") or DEFAULT_URL, "SYNAPSE_URL")
+    dashboard = env.get("SYNAPSE_MCP_DASHBOARD", "").strip()
+
+    if not dashboard and _origin(url) == _origin(DEFAULT_URL):
+        dashboard = DEFAULT_DASHBOARD
+
     return OAuthConfig(
-        url=_secure(env.get("SYNAPSE_URL") or DEFAULT_URL, "SYNAPSE_URL"),
+        url=url,
         issuer=_issuer(env.get("SYNAPSE_MCP_PUBLIC_URL", "")),
+        dashboard=_secure(dashboard, "SYNAPSE_MCP_DASHBOARD") if dashboard else "",
         host=host or env.get("SYNAPSE_MCP_HOST") or DEFAULT_HOST,
         port=port or _port(env),
         clients=_list(env, "SYNAPSE_MCP_CLIENTS") or CLIENTS,
@@ -161,6 +170,22 @@ def _secure(value: str, name: str) -> str:
         raise ConfigError(f"{name} needs https")
 
     return url
+
+
+def _reachable(value: str, name: str) -> str:
+    """HTTPS, or a server of the same machine or private network, such as another container."""
+    url = parse_url(value, name)
+    host = urlsplit(url).hostname or ""
+
+    return url if "." not in host.strip(".") and ":" not in host or _private(host) else _secure(value, name)
+
+
+def _private(host: str) -> bool:
+    try:
+        return ip_address(host).is_private
+
+    except ValueError:
+        return False
 
 
 def _list(env: Mapping[str, str], name: str) -> tuple[str, ...]:

@@ -6,7 +6,7 @@ Two listings, submitted by hand at [claude.ai/directory/manage](https://claude.a
 
 - [ ] `https://mcp.synapsecloud.dev/mcp` answers `401` without a token.
 - [ ] The server is a [custom connector](setup.md#claude-on-the-web) in your Claude account and **you ran each of the 18 tools** in a conversation. The form asks you to confirm it.
-- [ ] The [privacy policy of the website](https://app.synapsecloud.dev/privacy) also names `mcp.synapsecloud.dev`. Until it does, use the address of `PRIVACY.md` below.
+- [ ] The [privacy policy of the website](https://app.synapsecloud.dev/privacy) opens and names `mcp.synapsecloud.dev`.
 - [ ] The reviewer cluster below exists.
 - [ ] You read [Risks of the review](#risks-of-the-review).
 
@@ -21,7 +21,7 @@ Two listings, submitted by hand at [claude.ai/directory/manage](https://claude.a
 | One-liner | `Run commands, containers, WebAssembly and workflows on your own machines, and read their logs and results.` |
 | Categories | The closest to developer tools and infrastructure in the list of the form |
 | Documentation URL | `https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web` |
-| Privacy policy URL | `https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md` |
+| Privacy policy URL | `https://app.synapsecloud.dev/privacy` |
 | Support contact | `support@actionplatform.io` |
 | Icon | [`plugin/.claude-plugin/icon.png`](../plugin/.claude-plugin/icon.png), 1024 by 1024 |
 | Slug | `synapse-cloud`. It cannot change after it is published |
@@ -40,7 +40,7 @@ Synapse Cloud joins the computers you already have into one cluster: Linux, macO
 - Find out why a job failed, waits or was refused.
 - Drain, resume or remove a machine.
 
-You sign in with the email and password of your cluster, and Claude reaches only that cluster. Access ends after 7 days.
+You connect with your Synapse Cloud account, and Claude reaches only your cluster. Access ends after 7 days.
 
 Commands and containers run on your machines, with the permissions of the user that started the Synapse agent on each. Keep the approval of these tools on and read each command before you allow it.
 ```
@@ -132,7 +132,7 @@ A reviewer who needs access asks by email. **Never type a password in the form.*
 
 ## Risks of the review
 
-- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `run_command` that way, because it runs without a sandbox outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to sign in and the documentation say that there is no sandbox. The review can still refuse it or ask for changes.
+- **Arbitrary commands.** The policy has no rule that names tools that run commands. It forbids helping people get around the safety guardrails or the sandbox of Claude (1.C), and reviewers can read `run_command` that way, because it runs without a sandbox outside of Claude. The answer: the machines belong to the user, who installs the agent on each; the tools are marked destructive, so Claude asks first; the description, the page to connect and the documentation say that there is no sandbox. The review can still refuse it or ask for changes.
 - **Destructive removal.** `revoke_node` cannot be undone. It is marked destructive and its description asks for confirmation.
 - **Early software.** Restarting the server asks everyone to connect again, and access ends after 7 days. A reviewer may see that as a failure to sign in.
 - **Ownership.** The directory asks for a domain that you own: `synapsecloud.dev`. The support address is in another domain, `actionplatform.io`.
