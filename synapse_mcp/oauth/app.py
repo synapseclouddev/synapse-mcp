@@ -49,7 +49,7 @@ def create_app(
             await client.aclose()
 
     grants = Grants(Clients(config.clients, documents), config.resource, end)
-    authorize = Authorize(grants, config.issuer, config.resource, config.url, synapse)
+    authorize = Authorize(grants, config, synapse)
     authenticator = ClientAuthenticator(grants)
 
     server = create_server(
@@ -103,6 +103,8 @@ def create_app(
 
     handlers = (
         ("/authorize", authorize.handle, ["GET", "POST"]),
+        ("/connect/{request}", authorize.describe, ["GET"]),
+        ("/connected", authorize.finish, ["GET"]),
         ("/token", TokenHandler(grants, authenticator).handle, ["POST"]),
         ("/revoke", RevocationHandler(grants, authenticator).handle, ["POST"]),
         ("/.well-known/oauth-authorization-server", describe, ["GET"]),
