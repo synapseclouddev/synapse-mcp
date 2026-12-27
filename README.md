@@ -114,7 +114,7 @@ The marks are hints: the assistant decides whether to ask you before a call.
 
 ## Project folders
 
-A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.12 on the server and on the machine.
+A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.13 on the server and on the machine.
 
 Name the folders that may be sent, in the environment of the server:
 
@@ -148,7 +148,7 @@ uvx synapsecloud-mcp push /path/to/project
 - **Failures come with their errors.** `get_job` adds the lines around the errors of the first tasks that failed, and `get_task_log` takes `errors_only`.
 - **A log is read once.** Pass the `end` of an answer as `start` to get only what is new.
 
-They need Synapse 0.13 on the server. An older one ignores `request_key` and returns the last lines of the log.
+They need Synapse 0.14 on the server. An older one ignores `request_key` and returns the last lines of the log.
 
 ## Machines
 
