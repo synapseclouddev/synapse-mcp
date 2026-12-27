@@ -10,7 +10,7 @@ It needs a [Synapse Cloud](https://app.synapsecloud.dev) cluster with at least o
 /plugin install synapsecloud --marketplace synapseclouddev/synapse-mcp
 ```
 
-Then run `/mcp`, choose **synapse** and **Authenticate**. The browser opens a page of `mcp.synapsecloud.dev` where you sign in with the email and password of your cluster. Access ends after 7 days: authenticate again then.
+Then run `/mcp`, choose **synapse** and **Authenticate**. The browser opens the dashboard at `app.synapsecloud.dev`: sign in if it asks you to, and choose **Continue**. Access ends after 7 days: authenticate again then.
 
 ## Use
 

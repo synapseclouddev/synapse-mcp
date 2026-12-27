@@ -8,7 +8,7 @@ Sign in once, with the email and password of the cluster:
 uvx synapsecloud-mcp login
 ```
 
-It signs in to `https://server.synapsecloud.dev`. For another server, add its address: `login http://127.0.0.1:7878`. To paste an admin token in place of the password, add `--token`; the prompt does not show it.
+It signs in to `https://server.synapsecloud.dev`. For a server of your own, see [Your own server](#your-own-server).
 
 The files of this guide then hold no token and no address. To create a cluster first, run `synapse token --server http://127.0.0.1:7878 --email you@example.com`.
 
@@ -29,7 +29,7 @@ Then ask "list my Synapse nodes" to check the connection.
 
 ## Claude on the web
 
-The hosted server, `https://mcp.synapsecloud.dev/mcp`, works in Claude on the web, in Claude Desktop and in the mobile apps. You need the email and password of a cluster on [Synapse Cloud](https://app.synapsecloud.dev), with a machine connected.
+The hosted server, `https://mcp.synapsecloud.dev/mcp`, works in Claude on the web, in Claude Desktop and in the mobile apps. You need an account on [Synapse Cloud](https://app.synapsecloud.dev), with a machine connected.
 
 On a Free, Pro or Max plan:
 
@@ -37,17 +37,39 @@ On a Free, Pro or Max plan:
 2. Choose **+**, then **Add custom connector**.
 3. Type the name `Synapse` and the address `https://mcp.synapsecloud.dev/mcp`, exactly like this. Leave the client ID and the client secret empty.
 4. Choose **Add**, then **Connect**.
-5. The page that opens is at `mcp.synapsecloud.dev`. Check the address, type the email and password of your cluster and choose **Sign in and allow**.
+5. The dashboard opens at `app.synapsecloud.dev`. Sign in if it asks you to, check the application and the account it names, and choose **Continue**. You return to Claude already connected.
 6. In a conversation, choose **+**, **Connectors** and turn on **Synapse**. Ask "list my Synapse machines".
 
 On a Team or Enterprise plan, an owner first adds the same address in **Organization settings**, **Connectors**. Then each person connects with their own account and reaches only their own cluster.
 
 - Leave the tools that run commands or change machines on **Needs approval**, and read each command before you allow it.
 - Access ends after 7 days, when the server restarts, when you disconnect or when you change your password. Choose **Connect** again.
+- Choose **Continue** only when you started the connection yourself. It gives the application control of the machines of your cluster.
 - To end every session at once, change the password in the dashboard.
-- The hosted server reaches only clusters on `server.synapsecloud.dev`. For a server of your own, [run the transport yourself](../README.md#hosted-server-with-oauth).
+- The hosted server reaches only clusters on `server.synapsecloud.dev`. For another, see [Your own server](#your-own-server).
 
 Reference: [Custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+## Your own server
+
+No account on Synapse Cloud is needed in either way.
+
+**On your computer.** The assistant starts `synapsecloud-mcp`, which reaches the server directly. Sign in with the admin token that `synapse token` printed, or that the **This machine** screen of the Synapse application copies:
+
+```bash
+uvx synapsecloud-mcp login http://127.0.0.1:7878 --token
+```
+
+Then follow the guide of your assistant below. The same command takes the address of a server on another machine.
+
+**As a connector for Claude on the web.** Claude connects from the internet, so both parts need care:
+
+1. Run the [server with OAuth](../README.md#hosted-server-with-oauth) next to your Synapse server, with `SYNAPSE_URL` and `SYNAPSE_MCP_PUBLIC_URL`. Your Synapse server must be 0.12.0 or newer and can stay on the private network.
+2. Put a proxy with TLS in front of the public address, such as `https://mcp.example.com`.
+3. With a dashboard of your own, set `SYNAPSE_MCP_DASHBOARD` here to its address, and `SYNAPSE_MCP=https://mcp.example.com` in the dashboard.
+4. Add `https://mcp.example.com/mcp` as a custom connector, as in [Claude on the web](#claude-on-the-web).
+
+Without a dashboard, **Connect** opens a page of your server that asks for the admin token of the cluster. Check that the address is yours before you paste it. The token opens a session once and is not stored.
 
 ## Claude Code
 
@@ -165,8 +187,11 @@ cp -R skills/* ~/.agents/skills/
 | `there is no login` | Run `synapse-mcp login` with the `uvx` command above, as the user that runs the assistant |
 | `not the address of the stored login` | Remove `SYNAPSE_URL`, or sign in to that address |
 | `the session ended` | Sign in again and restart the assistant. On the hosted server, connect Synapse again in the settings |
+| `This request was used, is too old or was started in another browser` | Choose **Connect** again and finish in the same browser within 15 minutes |
+| `This Synapse server cannot connect applications` | Update your Synapse server to 0.12.0 or newer |
+| `This cluster has no owner` | Run `synapse token --server ... --token ... --email you@example.com` on it |
 | `This application is not known here` | The hosted server accepts Claude and Claude Code. Leave the client ID of the connector empty |
-| `Too many attempts` | Wait 15 minutes. Signing in is limited by address and by email |
+| `Too many attempts` | Wait 15 minutes. Connecting is limited by address |
 | `SYNAPSE_TOKEN holds a placeholder` | The assistant does not replace variables in this file. Check the format of its guide |
 | `SYNAPSE_TOKEN is a join token` | Use the admin token, `syn_admin_...` |
 | `handles secrets: run it in a terminal` | Run the `login` and `join-token` commands yourself, not through the assistant |
