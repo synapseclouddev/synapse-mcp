@@ -154,7 +154,7 @@ async def test_runs_in_a_folder_and_sends_only_changes(
         "artifacts": ["dist/*"],
         "return_patch": True,
     }
-    first = await call(server, "run_command", **arguments)
+    first = await call(server, "jobs_run", **arguments)
     task = synapse.tasks[0]
 
     assert first["sent"]["files_sent"] == first["sent"]["files"] == 4
@@ -170,7 +170,7 @@ async def test_runs_in_a_folder_and_sends_only_changes(
 
     (folder / "main.py").write_text("print(2)")
     synapse.uploads.clear()
-    second = await call(server, "run_command", **arguments)
+    second = await call(server, "jobs_run", **arguments)
 
     assert (second["sent"]["files_sent"], synapse.uploads) == (1, [16])
     assert second["sent"]["project"] != first["sent"]["project"]
@@ -178,7 +178,7 @@ async def test_runs_in_a_folder_and_sends_only_changes(
 
 async def test_every_stage_takes_the_project(server: MCPServer, synapse: FakeSynapse) -> None:
     stages = [{"name": "a", "command": "make", "artifacts": ["*.xml"]}, {"name": "b", "command": "make"}]
-    answer = await call(server, "run_workflow", stages=stages, folder="src")
+    answer = await call(server, "workflows_run", stages=stages, folder="src")
     sent = synapse.workflows["wf-1"]["stages"]
 
     assert [stage["project"] for stage in sent] == [answer["sent"]["project"]] * 2
@@ -187,19 +187,19 @@ async def test_every_stage_takes_the_project(server: MCPServer, synapse: FakeSyn
 
 
 async def test_a_project_sent_before_needs_no_folder(server: MCPServer, synapse: FakeSynapse) -> None:
-    answer = await call(server, "run_command", command="make", project="d" * 64)
+    answer = await call(server, "jobs_run", command="make", project="d" * 64)
 
     assert synapse.tasks[0]["project"] == "d" * 64
     assert "sent" not in answer
 
-    await refuse(server, "run_command", command="make", project="d" * 64, folder=".")
-    await refuse(server, "run_command", command="make", project="../x")
+    await refuse(server, "jobs_run", command="make", project="d" * 64, folder=".")
+    await refuse(server, "jobs_run", command="make", project="../x")
 
     assert len(synapse.tasks) == 1
 
 
 async def test_a_plain_command_has_no_new_fields(server: MCPServer, synapse: FakeSynapse) -> None:
-    await call(server, "run_command", command="true")
+    await call(server, "jobs_run", command="true")
 
     assert not {"project", "artifacts", "patch"} & set(synapse.tasks[0])
 
@@ -208,25 +208,25 @@ async def test_only_the_named_folders_are_sent(server: MCPServer, synapse: FakeS
     (folder / "out").symlink_to(folder.parent)
 
     for name in ("..", "/etc", "out", "a\0b"):
-        await refuse(server, "run_command", command="make", folder=name)
+        await refuse(server, "jobs_run", command="make", folder=name)
 
     assert not synapse.requests
 
     hosted = create_server(Cluster("http://synapse.test", TOKEN, transport=synapse.transport()), Files(None))
 
-    assert "synapsecloud-mcp push" in await refuse(hosted, "run_command", command="make", folder=".")
+    assert "synapsecloud-mcp push" in await refuse(hosted, "jobs_run", command="make", folder=".")
 
 
 async def test_an_old_server_is_named(server: MCPServer, synapse: FakeSynapse) -> None:
     synapse.failures = [httpx2.Response(200, json={}), httpx2.Response(404)]
 
-    assert "too old" in await refuse(server, "run_command", command="make", folder=".")
+    assert "too old" in await refuse(server, "jobs_run", command="make", folder=".")
 
 
 async def test_cancels_a_job(server: MCPServer, synapse: FakeSynapse) -> None:
     synapse.status = "running"
-    job = await call(server, "run_command", command="sleep 60", wait_secs=0)
-    cancelled = await call(server, "cancel_job", job_id=job["job_id"])
+    job = await call(server, "jobs_run", command="sleep 60", wait_secs=0)
+    cancelled = await call(server, "jobs_cancel", job_id=job["job_id"])
 
     assert synapse.cancelled == [job["job_id"]]
     assert (cancelled["finished"], cancelled["failed"]) == (True, 1)
@@ -234,15 +234,15 @@ async def test_cancels_a_job(server: MCPServer, synapse: FakeSynapse) -> None:
 
 async def test_saves_the_files_of_a_job(server: MCPServer, synapse: FakeSynapse, root: Path) -> None:
     synapse.outputs = {"dist/a.whl": b"a", "changes.patch": b"p"}
-    job = await call(server, "run_command", command="make")
-    answer = await call(server, "save_job_outputs", job_id=job["job_id"], folder="result")
+    job = await call(server, "jobs_run", command="make")
+    answer = await call(server, "jobs_save", job_id=job["job_id"], path="result")
 
     assert answer["files"] == [str(root / "result/dist/a.whl"), str(root / "result/changes.patch")]
     assert (root / "result/dist/a.whl").read_bytes() == b"a"
 
     synapse.outputs = {"../../x": b"x"}
 
-    assert "bad output name" in await refuse(server, "save_job_outputs", job_id=job["job_id"], folder="other")
+    assert "bad output name" in await refuse(server, "jobs_save", job_id=job["job_id"], path="other")
 
 
 async def test_projects_come_from_the_environment(folder: Path) -> None:

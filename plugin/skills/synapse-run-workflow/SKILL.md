@@ -5,13 +5,13 @@ description: Runs several commands or container steps that depend on each other 
 
 # Run a workflow on Synapse
 
-1. Call `list_nodes` to see the systems and labels that exist.
+1. Call `nodes_list` to see the systems and labels that exist.
 2. Write the stages. Those without `needs` start at the same time.
 3. Commands have no sandbox. Show the user every command and the machines it may reach, and wait for a yes.
-4. Call `run_workflow` once and keep its `id`.
-5. Follow it with `get_workflow` and `wait_secs: 30` until `finished` is true.
-6. For the log of a stage, take its `job_id`, read the tasks with `get_job`, then call `get_task_log`.
-7. Report each stage with its `state` and `reason`. Use `cancel_workflow` when the user asks to stop.
+4. Call `workflows_run` once and keep its `id`.
+5. Follow it with `workflows_get` and `wait_secs: 30` until `finished` is true.
+6. For the log of a stage, take its `job_id`, read the tasks with `jobs_get`, then call `tasks_log`.
+7. Report each stage with its `state` and `reason`. Use `workflows_cancel` when the user asks to stop.
 
 ## Rules
 
