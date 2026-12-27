@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0 — 2026-12-27
+
+### Breaking Changes
+- name every tool by its object and its action (#31) (#32)
+
 ## v0.6.0 — 2026-12-27
 
 ### Features
