@@ -78,6 +78,15 @@ class Client:
     async def upload_module(self, content: bytes) -> str:
         return str((await self._json("PUT", "/v1/modules", content=content))["sha"])
 
+    async def missing_files(self, shas: list[str]) -> list[str]:
+        return list((await self._json("POST", "/v1/files/missing", json={"shas": shas}))["missing"])
+
+    async def upload_files(self, body: bytes) -> None:
+        await self._request("PUT", "/v1/files", content=body)
+
+    async def create_project(self, files: list[dict[str, Any]]) -> str:
+        return str((await self._json("PUT", "/v1/projects", json={"files": files}))["project"])
+
     async def create_task(self, task: Mapping[str, Any]) -> int:
         return int((await self._json("POST", "/v1/tasks", json=task))["task_id"])
 
@@ -102,6 +111,9 @@ class Client:
 
     async def job(self, job_id: str) -> dict[str, Any]:
         return dict(await self._json("GET", f"/v1/jobs/{segment(job_id)}"))
+
+    async def cancel_job(self, job_id: str) -> None:
+        await self._request("POST", f"/v1/jobs/{segment(job_id)}/cancel")
 
     async def jobs(self, params: Mapping[str, str | int]) -> dict[str, Any]:
         return dict(await self._json("GET", "/v1/history", params=params))

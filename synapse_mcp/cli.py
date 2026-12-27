@@ -22,7 +22,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="synapse-mcp",
         description="MCP server for a Synapse cluster. Sign in with `synapse-mcp login [url]`, "
-        "or set SYNAPSE_URL and SYNAPSE_TOKEN. Other commands: logout, join-token.",
+        "or set SYNAPSE_URL and SYNAPSE_TOKEN. Other commands: logout, join-token, push.",
     )
     parser.add_argument("--transport", choices=["stdio", "http", "oauth"], default="stdio")
     parser.add_argument("--host", help="address of the http and oauth transports, 127.0.0.1 by default")
@@ -48,7 +48,9 @@ def main() -> None:
         sys.exit(2)
 
     server = create_server(
-        Cluster(config.url, config.token), Files(config.files), show_join_token=config.show_join_token
+        Cluster(config.url, config.token),
+        Files(config.files, config.projects),
+        show_join_token=config.show_join_token,
     )
 
     if http:

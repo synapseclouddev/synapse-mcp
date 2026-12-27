@@ -3,6 +3,7 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, Self, cast
 
@@ -18,8 +19,9 @@ from synapse_mcp.config import (
     read_login,
     refuse_join,
 )
-from synapse_mcp.errors import SynapseError
-from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels
+from synapse_mcp.errors import ServerError, SynapseError
+from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels, file_fields
+from synapse_mcp.project import BATCH_BYTES, Folder, ProjectFile, batches, pack, scan
 from synapse_mcp.store import Store
 from synapse_mcp.types import (
     ClusterDetails,
@@ -28,6 +30,7 @@ from synapse_mcp.types import (
     LogChunk,
     MachineGuide,
     Node,
+    SentProject,
     TaskDetail,
     Workflow,
     WorkflowSummary,
@@ -35,6 +38,7 @@ from synapse_mcp.types import (
 
 POLL_SECS = 1.0
 LOG_BYTES = 16 << 10
+LEFT_OUT_SHOWN = 50
 NODE_KEY = r"^[0-9a-f]{12,64}$"
 JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
 INSTALL_AGENT = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli"
@@ -156,6 +160,47 @@ class Cluster:
         """Remove a machine for good. Its key is never admitted again."""
         await self._client.revoke(_node_key(key))
 
+    async def send_project(self, folder: str | Path) -> SentProject:
+        """Send a folder and return the `project` that `run` and `run_workflow` take.
+
+        Only what the server does not have travels. It leaves out what Git ignores and what looks like a
+        secret, and says so in `left_out`.
+        """
+        root = Path(folder).expanduser().resolve()
+
+        if not root.is_dir():
+            raise SynapseError(f"no such folder: {folder}")
+
+        limit = int((await self._client.info()).get("max_upload_bytes") or MAX_FILE)
+        found = await anyio.to_thread.run_sync(scan, root, limit)
+        files = {file.sha: file for file in found.files}
+
+        try:
+            missing = await self._client.missing_files(list(files))
+
+        except ServerError as error:
+            if error.status in (404, 405):
+                raise SynapseError("this Synapse server is too old for project folders: update it") from None
+
+            raise
+
+        wanted = [files[sha] for sha in missing if sha in files]
+
+        for batch in batches(wanted, min(limit, BATCH_BYTES)):
+            await self._client.upload_files(await anyio.to_thread.run_sync(_pack, found, batch))
+
+        project = await self._client.create_project([file.payload() for file in found.files])
+
+        return {
+            "project": project,
+            "files": len(found.files),
+            "bytes": sum(file.size for file in found.files),
+            "files_sent": len(wanted),
+            "bytes_sent": sum(file.size for file in wanted),
+            "left_out": dict(list(found.left_out.items())[:LEFT_OUT_SHOWN]),
+            "left_out_total": len(found.left_out),
+        }
+
     async def run(
         self,
         command: str,
@@ -166,9 +211,16 @@ class Cluster:
         placement: Placement | None = None,
         timeout_secs: int = 3600,
         wait_for_node: bool = False,
+        project: str | None = None,
+        artifacts: Sequence[str] = (),
+        return_patch: bool = False,
         wait: float = 0,
     ) -> Job:
-        """Run a command on one machine, without a sandbox. A finished job carries the end of its log."""
+        """Run a command on one machine, without a sandbox. A finished job carries the end of its log.
+
+        It starts in the folder of `project`, or in an empty one. The files that match `artifacts` and, with
+        `return_patch`, a `changes.patch` become outputs of the task, also when the command fails.
+        """
         if not command.strip():
             raise SynapseError("the command is empty")
 
@@ -176,6 +228,7 @@ class Cluster:
         task = {
             **placement.fields(),
             **command_fields(command, image, shell, dict(env or {})),
+            **file_fields(project, artifacts, return_patch),
             "runs_on": command_labels(placement.runs_on, image, shell),
             "job_id": _job_id(),
             "module_sha": "",
@@ -276,6 +329,12 @@ class Cluster:
         """The last lines of the output of a command, also while it runs."""
         return cast(LogChunk, await self._client.task_log(job_id, task_id, max_bytes, before))
 
+    async def cancel(self, job_id: str) -> Job:
+        """Stop a job of `run` or `submit`: kill what runs and start nothing else."""
+        await self._client.cancel_job(job_id)
+
+        return await self.job(job_id)
+
     async def output(self, task_id: int, name: str, *, max_bytes: int = MAX_FILE) -> bytes:
         return await self._client.output(task_id, name, max_bytes)
 
@@ -284,11 +343,13 @@ class Cluster:
         stages: Sequence[Stage | Mapping[str, Any]],
         *,
         wait_for_node: bool = False,
+        project: str | None = None,
         wait: float = 0,
     ) -> Workflow:
-        """Run commands as stages that depend on each other."""
+        """Run commands as stages that depend on each other. Each one starts in a new copy of `project`."""
         checked = [Stage.model_validate(stage) for stage in stages]
-        payload = [{**stage.payload(), "wait_for_node": wait_for_node} for stage in checked]
+        common = {"wait_for_node": wait_for_node, **file_fields(project, (), False)}
+        payload = [{**stage.payload(), **common} for stage in checked]
         workflow_id = await self._client.create_workflow(payload)
 
         return await self.workflow(workflow_id, wait=wait)
@@ -302,7 +363,7 @@ class Cluster:
         return cast(list[WorkflowSummary], await self._client.workflows())
 
     async def cancel_workflow(self, workflow_id: str) -> Workflow:
-        """Stop a workflow and kill its commands. A job of `run` or `submit` cannot be cancelled."""
+        """Stop a workflow and kill its commands."""
         await self._client.cancel_workflow(workflow_id)
 
         return await self.workflow(workflow_id)
@@ -322,6 +383,10 @@ class Cluster:
             ) from None
 
         return task_id
+
+
+def _pack(folder: Folder, files: Sequence[ProjectFile]) -> bytes:
+    return pack([folder.read(file) for file in files])
 
 
 def _node_key(key: str) -> str:

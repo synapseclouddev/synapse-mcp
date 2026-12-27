@@ -98,3 +98,26 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
         saved = await anyio.to_thread.run_sync(files.write, path, content)
 
         return {"task_id": task_id, "name": name, "size": len(content), "path": str(saved)}
+
+    @tool(server, "Save the files of a job", SAVE)
+    async def save_job_outputs(
+        job_id: str,
+        folder: Annotated[str, Field(description="New folder inside the SYNAPSE_MCP_FILES directory")],
+        wait_secs: Wait = 0,
+    ) -> dict[str, Any]:
+        """Save every output file of a job on the machine of this MCP server. It never replaces a file.
+
+        With several tasks, each one gets the folder task-<id>.
+        """
+        job = await cluster.job(job_id, wait=wait_secs)
+        saved: list[str] = []
+
+        for task in job["tasks"]:
+            place = folder if len(job["tasks"]) == 1 else f"{folder}/task-{task['task_id']}"
+
+            for name in task["outputs"]:
+                content = await cluster.output(task["task_id"], name)
+                path = await anyio.to_thread.run_sync(files.write_inside, place, name, content)
+                saved.append(str(path))
+
+        return {"job_id": job_id, "finished": job["finished"], "files": saved}

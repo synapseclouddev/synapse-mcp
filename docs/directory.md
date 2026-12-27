@@ -5,7 +5,7 @@ Two listings, submitted by hand at [claude.ai/directory/manage](https://claude.a
 ## Before you submit
 
 - [ ] `https://mcp.synapsecloud.dev/mcp` answers `401` without a token.
-- [ ] The server is a [custom connector](setup.md#claude-on-the-web) in your Claude account and **you ran each of the 17 tools** in a conversation. The form asks you to confirm it.
+- [ ] The server is a [custom connector](setup.md#claude-on-the-web) in your Claude account and **you ran each of the 18 tools** in a conversation. The form asks you to confirm it.
 - [ ] The [privacy policy of the website](https://app.synapsecloud.dev/privacy) also names `mcp.synapsecloud.dev`. Until it does, use the address of `PRIVACY.md` below.
 - [ ] The reviewer cluster below exists.
 - [ ] You read [Risks of the review](#risks-of-the-review).
@@ -82,7 +82,7 @@ All have a title and hints, which the form reads from the server.
 |---|---|
 | Read only | `list_nodes`, `get_cluster`, `add_machine`, `list_jobs`, `get_job`, `get_task`, `get_task_log`, `get_task_output`, `list_workflows`, `get_workflow` |
 | Write | `drain_node`, `resume_node` |
-| Destructive | `run_command`, `run_wasm`, `run_workflow`, `cancel_workflow`, `revoke_node` |
+| Destructive | `run_command`, `run_wasm`, `run_workflow`, `cancel_job`, `cancel_workflow`, `revoke_node` |
 
 ### Compliance
 

@@ -1,5 +1,7 @@
+import hashlib
 import json
 from typing import Any
+from urllib.parse import unquote
 
 import httpx2
 
@@ -35,6 +37,11 @@ class FakeSynapse:
         self.failures: list[httpx2.Response | Exception] = []
         self.drained: dict[str, bool] = {}
         self.revoked: list[str] = []
+        self.files: dict[str, bytes] = {}
+        self.uploads: list[int] = []
+        self.projects: dict[str, list[dict[str, Any]]] = {}
+        self.cancelled: list[str] = []
+        self.limit = 64
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.answer)
@@ -56,11 +63,12 @@ class FakeSynapse:
         if request.headers.get("authorization") not in (f"Bearer {TOKEN}", f"Bearer {SESSION}"):
             return httpx2.Response(401, text="unauthorized")
 
-        parts = [part for part in request.url.path.split("/") if part][1:]
+        path = request.url.raw_path.decode().partition("?")[0]
+        parts = [unquote(part) for part in path.split("/") if part][1:]
 
         match request.method, parts:
             case "GET", ["cluster"]:
-                return httpx2.Response(200, json=CLUSTER)
+                return httpx2.Response(200, json={**CLUSTER, "max_upload_bytes": self.limit})
 
             case "POST", ["nodes", key, "drain" | "resume" as action] if key == NODE_KEY:
                 self.drained[key] = action == "drain"
@@ -79,6 +87,25 @@ class FakeSynapse:
                 node = {"name": "desk", "state": "online", "shell": True, "history": [1], "reputation": []}
 
                 return httpx2.Response(200, json=[node])
+
+            case "POST", ["files", "missing"]:
+                shas = json.loads(request.content)["shas"]
+
+                return httpx2.Response(200, json={"missing": [sha for sha in shas if sha not in self.files]})
+
+            case "PUT", ["files"]:
+                return self.receive(request.content)
+
+            case "PUT", ["projects"]:
+                files = json.loads(request.content)["files"]
+
+                if any(file["sha"] not in self.files for file in files):
+                    return httpx2.Response(422, text="a file of the project was not uploaded")
+
+                project = hashlib.sha256(request.content).hexdigest()
+                self.projects[project] = files
+
+                return httpx2.Response(200, json={"project": project})
 
             case "PUT", ["modules"]:
                 return httpx2.Response(200, json={"sha": "b" * 64})
@@ -103,6 +130,12 @@ class FakeSynapse:
 
             case "GET", ["tasks", task]:
                 return httpx2.Response(200, json={"task_id": int(task), "events": [], "nodes": []})
+
+            case "POST", ["jobs", job, "cancel"]:
+                self.cancelled.append(job)
+                self.status = "failed"
+
+                return httpx2.Response(200)
 
             case "GET", ["jobs", job]:
                 return httpx2.Response(200, json=self.job(job))
@@ -132,9 +165,22 @@ class FakeSynapse:
 
         return httpx2.Response(404, text="not found")
 
+    def receive(self, body: bytes) -> httpx2.Response:
+        if len(body) > max(self.limit, 8 + int.from_bytes(body[:8], "big")):
+            return httpx2.Response(413)
+
+        self.uploads.append(len(body))
+
+        while body:
+            size = 8 + int.from_bytes(body[:8], "big")
+            content, body = body[8:size], body[size:]
+            self.files[hashlib.sha256(content).hexdigest()] = content
+
+        return httpx2.Response(200, json={"shas": []})
+
     def job(self, job_id: str) -> dict[str, Any]:
         tasks = [
-            {"task_id": number, "status": self.status}
+            {"task_id": number, "status": self.status, "outputs": list(self.outputs)}
             for number, task in enumerate(self.tasks, 1)
             if task["job_id"] == job_id
         ]
