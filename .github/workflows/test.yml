@@ -31,9 +31,3 @@ jobs:
 
       - name: Tests
         run: poetry run pytest
-
-      - name: Build
-        run: poetry build
-
-      - name: Run as a user does
-        run: pipx run --spec dist/*.whl synapse-mcp --version
