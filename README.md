@@ -105,6 +105,7 @@ Each name is an object and an action. The tools that send work take the same arg
 | `tasks_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
 | `tasks_save`, `jobs_save` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
 | `workflows_run` | Runs stages that depend on each other, with shards | Destructive |
+| `workflows_import` | Previews a GitHub Actions, Jenkins or Synapse pipeline and, once approved, runs it | Destructive |
 | `workflows_list`, `workflows_get` | Workflows and their stages | Read only |
 | `nodes_list` | Machines, their labels, tools, state and use | Read only |
 | `nodes_add` | Commands that add a machine | Read only |
@@ -168,6 +169,15 @@ uvx synapsecloud-mcp push /path/to/project
 - **A log is read once.** Pass the `end` of an answer as `start` to get only what is new.
 
 They need Synapse 0.14 on the server. An older one ignores `request_key` and returns the last lines of the log.
+
+## Import a pipeline
+
+`workflows_import` takes a Synapse YAML file, a GitHub Actions workflow or a Jenkinsfile, as `text` or as a `path` inside `SYNAPSE_MCP_FILES`, with the `repository`, `ref` and `inputs` it needs. The server translates it.
+
+- **The first call runs nothing.** It returns the format, the stages with what each needs, the gaps, the changes, the code of other people that the machines download and run, the parameters and whether the code is needed.
+- **The call with `approved`** translates again and runs those stages, with `wait_secs`, `wait_for_node` and `request_key` as in `workflows_run`. Give a commit as `ref` so that both calls read the same code.
+
+It needs a Synapse server that imports pipelines.
 
 ## Tests on many machines
 

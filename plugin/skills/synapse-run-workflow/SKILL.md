@@ -1,6 +1,6 @@
 ---
 name: synapse-run-workflow
-description: Runs several commands or container steps that depend on each other on a Synapse cluster, such as build, sharded tests and a report, or a Synapse workflow YAML file. Use when the user asks for a pipeline, parallel shards or a run that can be cancelled.
+description: Runs several commands or container steps that depend on each other on a Synapse cluster, such as build, sharded tests and a report, or a Synapse YAML, GitHub Actions or Jenkins pipeline file. Use when the user asks for a pipeline, parallel shards or a run that can be cancelled.
 ---
 
 # Run a workflow on Synapse
@@ -21,18 +21,15 @@ description: Runs several commands or container steps that depend on each other 
 - `shards: 4` runs four copies. Each one finds its number, from 1, in the variable `SYNAPSE_SHARD`, and how many there are in `SYNAPSE_SHARDS`.
 - `when: always` runs a stage after a failure too, and `optional: true` keeps a failure from failing the workflow.
 
-## From a Synapse YAML file
+## From a pipeline file
 
-| YAML | Stage |
-|---|---|
-| Key of the job | `name` |
-| `run` of each step | `command`, with all the steps in one that stops at the first error |
-| `runs-on` | `runs_on`, as a list |
-| `needs`, `avoid`, `tolerates` | The same names, as lists |
-| `memory: 2g` | `memory_mb: 2048` |
-| `cpu` | `cpus` |
-| `timeout-secs` | `timeout_secs` |
-| `image`, `shell`, `shards`, `retries` | The same names |
+For a Synapse YAML file, a GitHub Actions workflow or a Jenkinsfile, do not write the stages yourself.
+
+1. Call `workflows_import` without `approved`, with the file as `pipeline.text` or `pipeline.path`, and `repository`, `ref` and `inputs` when it needs them.
+2. Show the user the stages, every gap and change, every source, the parameters and whether it needs the code. Wait for a yes.
+3. Call it again with the same arguments, `approved: true` and a `request_key`, then follow the workflow as above.
+
+When the server is too old to import, tell the user to update it.
 
 ## Example
 
