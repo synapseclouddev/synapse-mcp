@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.2 — 2026-12-27
+
+### Bug Fixes
+- name the outputs a task has when one is missing (#21) (#22)
+
+### Chores
+- set the version files to 0.4.2 (#24) (#25)
+- **release:** bump the plugin and server manifests to 0.4.1
+- **release:** 0.4.1
+
+## v0.4.1 — 2026-12-27
+
+### Bug Fixes
+- name the outputs a task has when one is missing (#21) (#22)
+
 ## v0.4.0 — 2026-12-27
 
 ### Breaking Changes
