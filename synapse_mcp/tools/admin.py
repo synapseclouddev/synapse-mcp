@@ -1,0 +1,51 @@
+from typing import Annotated, Any
+
+from mcp.server import MCPServer
+from pydantic import Field
+
+from synapse_mcp.cluster import NODE_KEY, Cluster
+from synapse_mcp.tools import tool
+from synapse_mcp.tools.common import DRAIN, READ, REVOKE
+
+NodeKey = Annotated[str, Field(pattern=NODE_KEY, description="key of the machine, from list_nodes")]
+
+
+def register(server: MCPServer, cluster: Cluster, show_join_token: bool) -> None:
+    @tool(server, "Read the cluster", READ)
+    async def get_cluster() -> dict[str, Any]:
+        """Read the address and owner of the cluster, its use and its limits. Times are in seconds."""
+        return dict(await cluster.details())
+
+    @tool(server, "Show how to add a machine", READ)
+    async def add_machine() -> dict[str, Any]:
+        """Give the commands that add a machine to the cluster. They run on the new machine.
+
+        The join token is a secret. When join_token_included is false, the user gets it by running
+        `synapsecloud-mcp join-token` in a terminal: do not ask them to paste it here.
+        """
+        return dict(await cluster.add_machine(show_join_token=show_join_token))
+
+    @tool(server, "Drain a machine", DRAIN)
+    async def drain_node(key: NodeKey) -> dict[str, Any]:
+        """Give a machine no new work, for maintenance. resume_node undoes it."""
+        await cluster.drain(key)
+
+        return {"key": key, "drained": True}
+
+    @tool(server, "Resume a machine", DRAIN)
+    async def resume_node(key: NodeKey) -> dict[str, Any]:
+        """Give work to a drained machine again."""
+        await cluster.resume(key)
+
+        return {"key": key, "drained": False}
+
+    @tool(server, "Revoke a machine", REVOKE)
+    async def revoke_node(key: NodeKey) -> dict[str, Any]:
+        """Remove a machine from the cluster for good. This cannot be undone.
+
+        Its key is never admitted again. Use drain_node for maintenance. Confirm the name and key of the
+        machine with the user before you call this.
+        """
+        await cluster.revoke(key)
+
+        return {"key": key, "revoked": True}

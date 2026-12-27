@@ -6,10 +6,12 @@ from synapse_mcp.cluster import Cluster
 from synapse_mcp.errors import ConfigError, ServerError, SynapseError
 from synapse_mcp.models import Placement, Stage
 from synapse_mcp.types import (
+    ClusterDetails,
     Job,
     JobPage,
     JobSummary,
     LogChunk,
+    MachineGuide,
     Node,
     StageState,
     Task,
@@ -22,11 +24,13 @@ __version__ = version("synapsecloud-mcp")
 
 __all__ = [
     "Cluster",
+    "ClusterDetails",
     "ConfigError",
     "Job",
     "JobPage",
     "JobSummary",
     "LogChunk",
+    "MachineGuide",
     "Node",
     "Placement",
     "ServerError",

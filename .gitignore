@@ -12,6 +12,7 @@ Thumbs.db
 
 # Platform
 .ap-build/
+.worktrees/
 
 # Python and keys
 .venv/

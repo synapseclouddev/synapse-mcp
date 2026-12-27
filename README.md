@@ -14,7 +14,7 @@ Ask in plain language, such as "run the tests on my Linux machine". The assistan
 
 - **One cluster from the machines you have:** Linux, macOS and Windows, chosen by label, memory and CPU.
 - **Parallel and distributed jobs:** shell commands, containers, WebAssembly batches and workflows with shards.
-- **For assistants and for code:** 13 MCP tools and an asynchronous, typed Python client.
+- **For assistants and for code:** 18 MCP tools and an asynchronous, typed Python client.
 
 > [!NOTE]
 > The hosted server, `https://server.synapsecloud.dev`, **is not live yet**. Until it is, run your own [Synapse](https://github.com/synapseclouddev/synapse) server and give its address: `uvx synapsecloud-mcp login <address>`, or `SYNAPSE_URL`.
@@ -89,8 +89,12 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `run_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
 | `run_workflow` | Runs stages that depend on each other, with shards | Destructive |
 | `cancel_workflow` | Stops a workflow and kills its commands | Destructive |
+| `revoke_node` | Removes a machine for good | Destructive |
+| `drain_node`, `resume_node` | Stops and restarts new work on a machine | Write |
 | `save_task_output` | Saves a result in `SYNAPSE_MCP_FILES`, never over a file | Write |
 | `list_nodes` | Machines, their labels, state and use | Read only |
+| `get_cluster` | Address, owner, use and limits of the cluster | Read only |
+| `add_machine` | Commands that add a machine | Read only |
 | `list_jobs`, `get_job` | Jobs and their tasks | Read only |
 | `get_task` | Events of a task, and what each machine lacks to run it | Read only |
 | `get_task_log` | Log of a command, also while it runs | Read only |
@@ -100,6 +104,34 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 The marks are hints: the assistant decides whether to ask you before a call.
 
 The Synapse server cannot cancel a job sent on its own, so neither can these tools. Send long work as a workflow of one stage.
+
+## Account and machines
+
+Passwords and recovery links are typed in a terminal, in hidden prompts. No tool takes or returns them.
+
+```bash
+uvx synapsecloud-mcp password change
+
+uvx synapsecloud-mcp password forgot
+
+uvx synapsecloud-mcp password reset
+
+uvx synapsecloud-mcp join-token
+```
+
+`password change` uses your login. `forgot` asks the server to email a link, which needs a server set up to send email, and `reset` takes that link. A new password ends every session. An admin token stays valid.
+
+`join-token` shows the secret that `synapse agent --token` takes to add a machine. It refuses to write to a file or a pipe.
+
+`add_machine` leaves that secret out. To let the assistant read it, set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1` in the environment of the server. The risk:
+
+- The token then reaches the provider of the assistant and the history of the conversation, and instructions hidden in a log or a result may try to copy it elsewhere.
+- Whoever has it can add a machine of their own, which then receives your commands, variables and input files, and can return false results.
+- It comes from the admin token and cannot be changed alone. Revoking a machine does not stop the token from adding another.
+
+Keeping it out of the tools does not hide it from your machines: `synapse agent` holds it, and commands run without a sandbox.
+
+`revoke_node` cannot be undone. For maintenance use `drain_node`.
 
 ## Library
 
@@ -146,7 +178,11 @@ workflow = await cluster.run_workflow(
 
 | Method | What it does |
 |---|---|
-| `nodes`, `info` | Machines and limits of the cluster |
+| `nodes`, `details` | Machines, use and limits of the cluster |
+| `info` | The same as the server sends it, with the join token |
+| `drain`, `resume`, `revoke` | State of a machine, by the `key` of `nodes` |
+| `add_machine` | Commands that add a machine. `show_join_token=True` includes the secret |
+| `change_password`, `forgot_password`, `reset_password` | Password of the owner |
 | `run` | A command, or a command in a container |
 | `submit`, `upload_module` | A WebAssembly module on input files |
 | `job`, `jobs`, `task`, `log`, `output` | State, logs and results |
@@ -167,6 +203,7 @@ The [Python SDK of Synapse](https://github.com/synapseclouddev/synapse/tree/mast
 |---|---|---|
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | Address of the Synapse server for `SYNAPSE_TOKEN`. With a login, it must be empty or the address of the login |
 | `SYNAPSE_TOKEN` | the login | Admin token, or a session token of the owner. Replaces the login |
+| `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `add_machine` return the join token. Read [the risk](#account-and-machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 
 For the HTTP transport:
@@ -195,7 +232,8 @@ It has no TLS. To reach it from another machine, put a reverse proxy with TLS in
 ## Security
 
 - **Both tokens give shell access to your machines.** Treat `SYNAPSE_MCP_TOKEN` as you treat the admin token.
-- **Tokens are never logged or returned by a tool.** They come from your login or the environment, not from arguments, and redirects are not followed.
+- **Passwords never pass through a tool.** Tokens are never logged or returned by one, except the join token when you set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1`.
+- **Tokens come from your login or the environment**, not from arguments, and redirects are not followed.
 - **A stored token only goes to the server it was stored with.** `SYNAPSE_TOKEN` goes to `SYNAPSE_URL`, or to the hosted server without it: set both for a server of your own.
 - **At an `http://` address the token can be read on the network.** Use `https://`, a VPN or the same machine.
 - **Logs and results can carry instructions meant for the assistant.** The server tells it to treat them as data, which reduces the risk and does not remove it. Keep approvals on.

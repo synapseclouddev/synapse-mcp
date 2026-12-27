@@ -45,6 +45,10 @@ class Client:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    def redact(self, *secrets: str) -> None:
+        """Keep these out of the text of every error."""
+        self._secrets += tuple(secret for secret in secrets if secret)
+
     async def sign_in(self, email: str, password: str) -> str:
         body = {"email": email, "password": password}
         answer = await self._json("POST", "/v1/sessions", json=body)
@@ -57,6 +61,24 @@ class Client:
 
     async def sign_out(self) -> None:
         await self._request("POST", "/v1/sessions/end")
+
+    async def change_password(self, current: str, password: str) -> None:
+        await self._request("POST", "/v1/password", json={"current": current, "password": password})
+
+    async def forgot_password(self, email: str) -> None:
+        await self._request("POST", "/v1/password/forgot", json={"email": email})
+
+    async def reset_password(self, token: str, password: str) -> None:
+        await self._request("POST", "/v1/password/reset", json={"token": token, "password": password})
+
+    async def drain(self, key: str) -> None:
+        await self._request("POST", f"/v1/nodes/{segment(key)}/drain")
+
+    async def resume(self, key: str) -> None:
+        await self._request("POST", f"/v1/nodes/{segment(key)}/resume")
+
+    async def revoke(self, key: str) -> None:
+        await self._request("POST", f"/v1/nodes/{segment(key)}/revoke")
 
     async def info(self) -> dict[str, Any]:
         return dict(await self._json("GET", "/v1/cluster"))
