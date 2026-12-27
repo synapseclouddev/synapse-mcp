@@ -164,6 +164,38 @@ class Workflow(TypedDict):
     repeated: NotRequired[bool]
 
 
+class Note(TypedDict):
+    level: str
+    message: str
+
+
+class Parameter(TypedDict):
+    name: str
+    description: str
+    type: str
+    options: list[str]
+    value: str
+    required: bool
+
+
+class Problem(TypedDict):
+    message: str
+    line: NotRequired[int | None]
+    column: NotRequired[int | None]
+
+
+class Translation(TypedDict):
+    """A pipeline of another system, or of Synapse, as the stages of a workflow."""
+
+    format: str
+    stages: list[dict[str, Any]]
+    notes: list[Note]
+    parameters: list[Parameter]
+    sources: list[str]
+    checkout: bool
+    problem: Problem | None
+
+
 class WorkflowSummary(TypedDict):
     id: str
     status: str

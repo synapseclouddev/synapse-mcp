@@ -22,6 +22,9 @@ Give every run a request_key. When a call fails without an answer, repeat it wit
 To build or test a project, give jobs_run its folder. Bring files back with artifacts and changes with \
 return_patch, and tell the user which files were left out when the work needs them.
 
+To run a GitHub Actions, Jenkins or Synapse pipeline file use workflows_import: show the user its \
+preview, and pass approved only after a yes.
+
 To test a project use jobs_test, which splits the suite over the machines, and read jobs_results. Give \
 runs of the same project the same cache, so that each machine keeps its dependencies.
 

@@ -34,7 +34,7 @@ from synapse_mcp.tools.common import (
     WaitForNode,
     WorkflowId,
 )
-from synapse_mcp.types import SentProject
+from synapse_mcp.types import SentProject, Translation
 
 
 def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
@@ -228,6 +228,61 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
             ),
         )
 
+    @tool(server, "Import a pipeline", RUN)
+    async def workflows_import(
+        context: Context,
+        pipeline: Annotated[
+            Source,
+            Field(
+                description="The pipeline file: Synapse YAML, GitHub Actions or Jenkinsfile. Give text or path"
+            ),
+        ],
+        repository: Annotated[
+            str | None, Field(description="Repository of the code, as owner/name or a git URL")
+        ] = None,
+        ref: Annotated[str | None, Field(description="Branch, tag or commit of the repository")] = None,
+        inputs: Annotated[
+            dict[str, str] | None, Field(description="Inputs of workflow_dispatch or parameters of Jenkins")
+        ] = None,
+        approved: Annotated[
+            bool,
+            Field(description="true only after the user saw the preview and said yes. false runs nothing"),
+        ] = False,
+        wait_secs: Wait = 0,
+        wait_for_node: WaitForNode = False,
+        request_key: RequestKey = None,
+    ) -> dict[str, Any]:
+        """Run a pipeline of GitHub Actions, Jenkins or Synapse as a workflow, after a preview.
+
+        Without approved it returns the stages with what each needs, the gaps (what will not work as in the
+        original), the changes, the sources (code of other people that the machines download and run), the
+        parameters and whether it needs the code (checkout). Show all of it to the user. With approved it
+        runs the stages without a sandbox and returns the workflow: follow it with workflows_get.
+        """
+        content = await read_source(files, pipeline, "pipeline")
+
+        try:
+            text = content.decode()
+
+        except UnicodeDecodeError:
+            raise SynapseError("pipeline: not UTF-8 text") from None
+
+        translation = await cluster.translate_workflow(text, repository=repository, ref=ref, inputs=inputs)
+
+        if not approved:
+            return preview(translation)
+
+        workflow = await cluster.run_translation(
+            translation,
+            wait_for_node=wait_for_node,
+            request_key=request_key,
+            wait=wait_secs,
+            progress=context.report_progress,
+        )
+        warnings = {key: value for key, value in preview(translation).items() if key in ("gaps", "sources")}
+
+        return {**workflow, **{key: value for key, value in warnings.items() if value}}
+
     @tool(server, "Cancel a job", CANCEL)
     async def jobs_cancel(job_id: JobId) -> dict[str, Any]:
         """Stop a job: kill what runs and start nothing else. For a stage, cancel its workflow."""
@@ -237,6 +292,24 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     async def workflows_cancel(workflow_id: WorkflowId) -> dict[str, Any]:
         """Stop a workflow: kill what runs and start nothing else."""
         return dict(await cluster.cancel_workflow(workflow_id))
+
+
+def preview(translation: Translation) -> dict[str, Any]:
+    """What a person needs to decide, without the commands."""
+    notes = translation["notes"]
+
+    return {
+        "started": False,
+        "format": translation["format"],
+        "stages": [
+            {"name": stage["name"], "needs": stage.get("needs", [])} for stage in translation["stages"]
+        ],
+        "gaps": [note["message"] for note in notes if note["level"] == "gap"],
+        "changes": [note["message"] for note in notes if note["level"] == "change"],
+        "sources": translation["sources"],
+        "parameters": translation["parameters"],
+        "checkout": translation["checkout"],
+    }
 
 
 async def send_folder(
