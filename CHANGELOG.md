@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0 — 2026-12-27
+
+### Features
+- drain and revoke machines, read the cluster and manage the password (#4)
+
 ## v0.1.0 — 2026-12-27
 
 ### Features
