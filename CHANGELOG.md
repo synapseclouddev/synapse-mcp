@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.0 — 2026-12-27
+
+### Breaking Changes
+- run commands in containers unless the user allowed otherwise, and accept the keys of applications (#15) (#34)
+
+### Features
+- show machine tools, accept requires and add nodes_install (#35) (#36)
+
 ## v0.7.0 — 2026-12-27
 
 ### Breaking Changes
