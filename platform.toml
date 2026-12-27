@@ -1,0 +1,62 @@
+[project]
+name = "synapse-mcp"
+type = "library"
+stack = "python"
+template = ""
+ci = "github"
+language = "python"
+
+[source_host]
+kind = "github"
+repo = "synapseclouddev/synapse-mcp"
+
+[release]
+strategy = "semver"
+changelog = "conventional"
+
+[[deploy.targets]]
+name = "pypi"
+kind = "pypi"
+run_by = "github_actions"
+workflow = "publish.yml"
+package = "synapsecloud-mcp"
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "image"
+kind = "docker"
+run_by = "github_actions"
+workflow = "image.yml"
+image = "ghcr.io/synapseclouddev/synapse-mcp"
+stages = ["image-production"]
+
+[[deploy.targets]]
+name = "dokploy"
+kind = "dokploy"
+run_by = "platform"
+stages = ["mcp-production"]
+image = "ghcr.io/synapseclouddev/synapse-mcp"
+port = 8765
+health = "/"
+env = { SYNAPSE_MCP_PUBLIC_URL = "https://mcp.synapsecloud.dev" }
+
+[services]
+domains = "platform"
+
+[gitflow.protection]
+enforce = true
+
+[[scopes]]
+name = "release-production"
+kind = "library"
+criticality = "low"
+
+[[scopes]]
+name = "image-production"
+kind = "library"
+criticality = "low"
+
+[[scopes]]
+name = "mcp-production"
+kind = "web"
+criticality = "medium"
