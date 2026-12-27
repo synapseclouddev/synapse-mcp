@@ -102,7 +102,9 @@ class FakeSynapse:
                 return httpx2.Response(200, content=self.outputs[name])
 
             case "GET", ["tasks", task]:
-                return httpx2.Response(200, json={"task_id": int(task), "events": [], "nodes": []})
+                detail = {"task_id": int(task), "outputs": sorted(self.outputs), "events": [], "nodes": []}
+
+                return httpx2.Response(200, json=detail)
 
             case "GET", ["jobs", job]:
                 return httpx2.Response(200, json=self.job(job))

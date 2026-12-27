@@ -171,6 +171,17 @@ async def test_reads_outputs(server: MCPServer) -> None:
     )
 
 
+async def test_a_missing_output_names_the_ones_there_are(server: MCPServer, synapse: FakeSynapse) -> None:
+    message = await refuse(server, "get_task_output", task_id=1, name="none.txt")
+
+    assert "404" in message
+    assert "Task 1 has: out.bin, out.txt" in message
+
+    synapse.outputs.clear()
+
+    assert "Task 1 has: no outputs" in await refuse(server, "get_task_output", task_id=1, name="out.txt")
+
+
 async def test_saves_an_output_once(server: MCPServer, root: Path) -> None:
     arguments: dict[str, Any] = {"task_id": 1, "name": "out.bin", "path": "new/out.bin"}
 
