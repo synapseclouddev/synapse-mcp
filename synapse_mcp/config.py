@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from ipaddress import ip_address
@@ -17,7 +18,13 @@ CLIENTS = (
     "https://claude.ai/oauth/mcp-oauth-client-metadata",
     "https://claude.ai/oauth/claude-code-client-metadata",
 )
-PERSONAL = ("SYNAPSE_TOKEN", "SYNAPSE_MCP_TOKEN", "SYNAPSE_MCP_FILES", "SYNAPSE_MCP_SHOW_JOIN_TOKEN")
+PERSONAL = (
+    "SYNAPSE_TOKEN",
+    "SYNAPSE_MCP_TOKEN",
+    "SYNAPSE_MCP_FILES",
+    "SYNAPSE_MCP_PROJECTS",
+    "SYNAPSE_MCP_SHOW_JOIN_TOKEN",
+)
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,7 @@ class Config:
     token: str = field(repr=False)
     files: Path | None = None
     show_join_token: bool = False
+    projects: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -57,7 +65,13 @@ def read_config(env: Mapping[str, str], load: Callable[[], Credentials | None] =
 
     show = env.get("SYNAPSE_MCP_SHOW_JOIN_TOKEN", "").strip() == "1"
 
-    return Config(url=login.url, token=login.token, files=_files(env), show_join_token=show)
+    return Config(
+        url=login.url,
+        token=login.token,
+        files=_files(env),
+        show_join_token=show,
+        projects=_projects(env),
+    )
 
 
 def read_login(env: Mapping[str, str], load: Callable[[], Credentials | None] = lambda: None) -> Credentials:
@@ -239,12 +253,22 @@ def _files(env: Mapping[str, str]) -> Path | None:
     if not value:
         return None
 
-    root = Path(value).expanduser().resolve()
+    return _directory(value, "SYNAPSE_MCP_FILES")
 
-    if not root.is_dir():
-        raise ConfigError("SYNAPSE_MCP_FILES is not a directory")
 
-    return root
+def _projects(env: Mapping[str, str]) -> tuple[Path, ...]:
+    values = (value.strip() for value in env.get("SYNAPSE_MCP_PROJECTS", "").split(os.pathsep))
+
+    return tuple(_directory(value, "SYNAPSE_MCP_PROJECTS") for value in values if value)
+
+
+def _directory(value: str, name: str) -> Path:
+    path = Path(value).expanduser().resolve()
+
+    if not path.is_dir():
+        raise ConfigError(f"{name} is not a directory: {value}")
+
+    return path
 
 
 def _port(env: Mapping[str, str]) -> int:

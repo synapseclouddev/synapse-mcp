@@ -12,9 +12,9 @@ from tests.fake import LOG, TOKEN, FakeSynapse
 
 pytestmark = pytest.mark.anyio
 
-RUNS = {"run_command", "run_wasm", "run_workflow", "cancel_workflow"}
+RUNS = {"run_command", "run_wasm", "run_workflow", "cancel_job", "cancel_workflow"}
 DESTRUCTIVE = RUNS | {"revoke_node"}
-WRITES = DESTRUCTIVE | {"save_task_output", "drain_node", "resume_node"}
+WRITES = DESTRUCTIVE | {"save_task_output", "save_job_outputs", "drain_node", "resume_node"}
 
 
 async def call(server: MCPServer, tool: str, /, **arguments: Any) -> dict[str, Any]:
@@ -43,7 +43,7 @@ async def test_annotations_tell_what_changes_machines(server: MCPServer) -> None
 
     hints = {tool.name: tool.annotations for tool in tools}
 
-    assert len(hints) == 18
+    assert len(hints) == 20
     assert {name for name, hint in hints.items() if hint and hint.destructive_hint} == DESTRUCTIVE
     assert {name for name, hint in hints.items() if hint and not hint.read_only_hint} == WRITES
 

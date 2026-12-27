@@ -1,13 +1,15 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 from synapse_mcp.errors import SynapseError
 
 
 class Files:
-    """The only directory of this machine that tools read and write."""
+    """The only directories of this machine that tools reach. They write only in `root`."""
 
-    def __init__(self, root: Path | None) -> None:
+    def __init__(self, root: Path | None, projects: Sequence[Path] = ()) -> None:
         self._root = root
+        self._projects = [*projects, *([root] if root else [])]
 
     def read(self, name: str, limit: int) -> bytes:
         path = self._resolve(name)
@@ -39,6 +41,31 @@ class Files:
             raise SynapseError(f"cannot write {name}: {error.strerror}") from None
 
         return path
+
+    def folder(self, name: str) -> Path:
+        """A folder that the user lets tools send."""
+        if not self._projects:
+            raise SynapseError(
+                "folders are off: set SYNAPSE_MCP_PROJECTS to the folders that may be sent, "
+                "or run `synapsecloud-mcp push` in the folder and use the project it prints"
+            )
+
+        if "\0" in name:
+            raise SynapseError("bad folder name")
+
+        path = (self._projects[0] / name).resolve()
+
+        if not any(path.is_relative_to(project) for project in self._projects):
+            raise SynapseError(f"{name} is outside SYNAPSE_MCP_PROJECTS")
+
+        return path
+
+    def write_inside(self, folder: str, name: str, content: bytes) -> Path:
+        """Save a file whose name comes from the server and may have folders."""
+        if any(part in ("", ".", "..") for part in name.split("/")) or "\\" in name or ":" in name:
+            raise SynapseError(f"bad output name {name!r}")
+
+        return self.write(f"{folder}/{name}", content)
 
     def _resolve(self, name: str) -> Path:
         if self._root is None:

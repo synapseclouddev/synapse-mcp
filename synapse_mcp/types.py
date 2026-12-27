@@ -46,6 +46,16 @@ class MachineGuide(TypedDict):
     join_token_included: bool
 
 
+class SentProject(TypedDict):
+    project: str
+    files: int
+    bytes: int
+    files_sent: int
+    bytes_sent: int
+    left_out: dict[str, str]
+    left_out_total: int
+
+
 class Task(TypedDict):
     task_id: int
     status: str
@@ -82,6 +92,7 @@ class Job(TypedDict):
     finished: bool
     log: NotRequired[LogChunk]
     module_sha: NotRequired[str]
+    sent: NotRequired[SentProject]
 
 
 class JobSummary(TypedDict):
@@ -122,6 +133,7 @@ class Workflow(TypedDict):
     now: int
     stages: list[StageState]
     finished: bool
+    sent: NotRequired[SentProject]
 
 
 class WorkflowSummary(TypedDict):

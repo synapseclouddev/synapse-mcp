@@ -659,7 +659,7 @@ def test_an_error_never_shows_the_session(service: Service) -> None:
 def test_the_hosted_server_has_no_files(service: Service) -> None:
     tools = service.rpc(service.tokens()["access_token"]).json()["result"]["tools"]
 
-    assert len(tools) == 17
+    assert len(tools) == 18
     assert "save_task_output" not in {tool["name"] for tool in tools}
     assert all(tool["title"] and "readOnlyHint" in tool["annotations"] for tool in tools)
 

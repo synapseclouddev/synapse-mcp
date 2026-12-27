@@ -16,7 +16,7 @@ description: Runs several commands or container steps that depend on each other 
 ## Rules
 
 - When the server says that the access ended, the user connects Synapse again in the assistant. Never ask in the chat for what the user signs in with.
-- Files do not pass between stages: each starts in an empty directory, maybe on another machine. Put steps that share files in one stage, as one command that stops at the first error.
+- Files do not pass between stages: each starts in a new copy of the project `folder`, or in an empty directory, maybe on another machine. Put steps that share files in one stage, as one command that stops at the first error.
 - `shards: 4` runs four copies. Each one finds its number, from 1, in the variable `SYNAPSE_SHARD`, and how many there are in `SYNAPSE_SHARDS`.
 - `when: always` runs a stage after a failure too, and `optional: true` keeps a failure from failing the workflow.
 

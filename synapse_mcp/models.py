@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -10,6 +11,14 @@ FUEL = 2**63 - 1
 Name = Annotated[str, StringConstraints(min_length=1, max_length=255)]
 Command = Annotated[str, StringConstraints(pattern=r"\S")]
 StageName = Annotated[str, StringConstraints(max_length=100, pattern=r"^[A-Za-z0-9_-]+$")]
+ProjectId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+Artifacts = Annotated[list[Name], Field(max_length=64)]
+
+ARTIFACTS = (
+    "Files to bring back, also when the command fails, such as dist/*.whl or reports/**/*.xml. "
+    "* stays in one folder and ** does not"
+)
+PATCH = "Bring back what the command changed in the project, as the output changes.patch for git apply"
 
 
 class Placement(BaseModel):
@@ -65,6 +74,8 @@ class Stage(Placement):
     shell: Literal["sh", "cmd"] = Field(default="sh", description="cmd runs only on Windows machines")
     env: dict[str, str] = Field(default={}, description="Environment variables of the command")
     timeout_secs: int = Field(default=3600, ge=1, description="The stage is killed after this time")
+    artifacts: Artifacts = Field(default=[], description=ARTIFACTS)
+    return_patch: bool = Field(default=False, description=PATCH)
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -77,6 +88,7 @@ class Stage(Placement):
             "shards": self.shards,
             "memory_mb": self.memory_mb,
             "timeout_secs": self.timeout_secs,
+            **file_fields(None, self.artifacts, self.return_patch),
         }
 
 
@@ -125,6 +137,12 @@ def command_fields(command: str, image: str | None, shell: str, env: dict[str, s
         content["shell"] = shell
 
     return content
+
+
+def file_fields(project: str | None, artifacts: Sequence[str], patch: bool) -> dict[str, Any]:
+    fields = {"project": project, "artifacts": list(artifacts), "patch": patch}
+
+    return {key: value for key, value in fields.items() if value}
 
 
 def command_labels(labels: list[str], image: str | None, shell: str) -> list[str]:

@@ -9,6 +9,7 @@ import anyio
 import httpx2
 
 from synapse_mcp.client import Client
+from synapse_mcp.cluster import Cluster
 from synapse_mcp.config import (
     DEFAULT_URL,
     check_token,
@@ -19,9 +20,10 @@ from synapse_mcp.config import (
 )
 from synapse_mcp.errors import ConfigError, SynapseError
 from synapse_mcp.store import Credentials, Store
+from synapse_mcp.types import SentProject
 
 SESSION_PREFIX = "syn_session_"
-COMMANDS = ("login", "logout", "join-token")
+COMMANDS = ("login", "logout", "join-token", "push")
 
 T = TypeVar("T")
 
@@ -34,6 +36,8 @@ def run(arguments: list[str], env: Mapping[str, str] = os.environ) -> None:
     login_parser.add_argument("url", nargs="?", help=f"server, {DEFAULT_URL} by default")
     login_parser.add_argument("--token", action="store_true", help="paste a token in place of signing in")
     commands.add_parser("logout", help="end the session and delete the stored token")
+    push_parser = commands.add_parser("push", help="send a project folder and print its id")
+    push_parser.add_argument("folder", nargs="?", default=".", help="the current folder by default")
     commands.add_parser("join-token", help="show the secret that adds machines to the cluster")
 
     options = parser.parse_args(arguments)
@@ -44,6 +48,9 @@ def run(arguments: list[str], env: Mapping[str, str] = os.environ) -> None:
 
         elif options.command == "join-token":
             join_token(env, Store(env))
+
+        elif options.command == "push":
+            push(options.folder, env, Store(env))
 
         else:
             url = parse_url(options.url or env.get("SYNAPSE_URL") or DEFAULT_URL)
@@ -124,6 +131,29 @@ def join_token(
         "Whoever has this token can add a machine that receives your work. Keep it secret.", file=sys.stderr
     )
     print(token)
+
+
+def push(
+    folder: str, env: Mapping[str, str], store: Store, transport: httpx2.AsyncBaseTransport | None = None
+) -> None:
+    """Send a folder. Only its id goes to stdout, so that a script can take it."""
+    credentials = read_login(env, store.load)
+    _announce(credentials.url)
+
+    async def send() -> SentProject:
+        async with Cluster(credentials.url, credentials.token, transport=transport) as cluster:
+            return await cluster.send_project(folder)
+
+    sent = anyio.run(send)
+
+    for path, reason in sent["left_out"].items():
+        print(f"Left out {path}: {reason}", file=sys.stderr)
+
+    if sent["left_out_total"] > len(sent["left_out"]):
+        print(f"Left out {sent['left_out_total']} files in all.", file=sys.stderr)
+
+    print(f"{sent['files']} files, {sent['files_sent']} of them new.", file=sys.stderr)
+    print(sent["project"])
 
 
 def _terminal(command: str) -> None:

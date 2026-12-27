@@ -1,5 +1,6 @@
 import base64
 import binascii
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 import anyio
@@ -10,9 +11,20 @@ from synapse_mcp.client import MAX_FILE
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
-from synapse_mcp.models import Command, InputFile, Module, Placement, Source, Stage
+from synapse_mcp.models import (
+    ARTIFACTS,
+    PATCH,
+    Artifacts,
+    Command,
+    InputFile,
+    Module,
+    Placement,
+    Source,
+    Stage,
+)
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import CANCEL, RUN, Timeout, Wait, WaitForNode
+from synapse_mcp.tools.common import CANCEL, RUN, Folder, Project, Timeout, Wait, WaitForNode
+from synapse_mcp.types import SentProject
 
 
 def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
@@ -23,16 +35,24 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         image: Annotated[str | None, Field(description="Container image to run the command in")] = None,
         shell: Annotated[Literal["sh", "cmd"], Field(description="cmd runs only on Windows machines")] = "sh",
         env: Annotated[dict[str, str] | None, Field(description="Environment variables")] = None,
+        folder: Folder = None,
+        project: Project = None,
+        artifacts: Annotated[Artifacts | None, Field(description=ARTIFACTS)] = None,
+        return_patch: Annotated[bool, Field(description=PATCH)] = False,
         timeout_secs: Timeout = 3600,
         wait_for_node: WaitForNode = False,
         wait_secs: Wait = 20,
     ) -> dict[str, Any]:
         """Run a shell command, or a command in a container, on one machine of the cluster.
 
-        It runs once, in an empty temporary directory, without a sandbox. Returns the job and, when it
-        finished in time, the end of its log. It cannot be cancelled: for long work use run_workflow.
+        It runs once, without a sandbox, in a temporary copy of the project folder or in an empty directory.
+        Returns the job and, when it finished in time, the end of its log. The files it brings back are in
+        the outputs of its task. When a folder is sent, `sent` names its project and the files left out.
         """
-        return dict(
+        sent = await send_folder(cluster, files, folder, project)
+
+        return with_sent(
+            sent,
             await cluster.run(
                 command,
                 image=image,
@@ -41,8 +61,11 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 placement=placement,
                 timeout_secs=timeout_secs,
                 wait_for_node=wait_for_node,
+                project=sent["project"] if sent else project,
+                artifacts=artifacts or (),
+                return_patch=return_patch,
                 wait=wait_secs,
-            )
+            ),
         )
 
     @tool(server, "Run a WebAssembly module", RUN)
@@ -93,23 +116,54 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     @tool(server, "Run a workflow", RUN)
     async def run_workflow(
         stages: Annotated[list[Stage], Field(min_length=1)],
+        folder: Folder = None,
+        project: Project = None,
         wait_for_node: WaitForNode = False,
         wait_secs: Wait = 0,
     ) -> dict[str, Any]:
         """Run shell or container commands as stages that depend on each other.
 
-        Each stage runs in a new directory, maybe on another machine, and files do not pass between stages.
-        Returns the workflow. Once a stage starts, its job_id gives its tasks and logs.
+        Each stage starts in a new copy of the project folder, or in an empty directory, maybe on another
+        machine, and files do not pass between stages. Returns the workflow. Once a stage starts, its job_id
+        gives its tasks and logs.
         """
-        return dict(await cluster.run_workflow(stages, wait_for_node=wait_for_node, wait=wait_secs))
+        sent = await send_folder(cluster, files, folder, project)
+
+        return with_sent(
+            sent,
+            await cluster.run_workflow(
+                stages,
+                wait_for_node=wait_for_node,
+                project=sent["project"] if sent else project,
+                wait=wait_secs,
+            ),
+        )
+
+    @tool(server, "Cancel a job", CANCEL)
+    async def cancel_job(job_id: str) -> dict[str, Any]:
+        """Stop a job sent with run_command or run_wasm: kill what runs and start nothing else."""
+        return dict(await cluster.cancel(job_id))
 
     @tool(server, "Cancel a workflow", CANCEL)
     async def cancel_workflow(workflow_id: str) -> dict[str, Any]:
-        """Stop a workflow: kill its running commands and start nothing else.
-
-        The server cannot cancel a job sent with run_command or run_wasm.
-        """
+        """Stop a workflow: kill its running commands and start nothing else."""
         return dict(await cluster.cancel_workflow(workflow_id))
+
+
+async def send_folder(
+    cluster: Cluster, files: Files, folder: str | None, project: str | None
+) -> SentProject | None:
+    if folder is None:
+        return None
+
+    if project is not None:
+        raise SynapseError("give folder or project, not both")
+
+    return await cluster.send_project(files.folder(folder))
+
+
+def with_sent(sent: SentProject | None, answer: Mapping[str, Any]) -> dict[str, Any]:
+    return {**answer, "sent": sent} if sent else dict(answer)
 
 
 async def read_source(files: Files, source: Source, what: str) -> bytes:

@@ -156,6 +156,44 @@ async def test_workflow_over_stdio(cluster: dict[str, str]) -> None:
     assert cancelled["status"] == "cancelled"
 
 
+async def test_project_over_stdio(cluster: dict[str, str]) -> None:
+    folder = Path(cluster["SYNAPSE_MCP_FILES"]) / "project"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src/name.txt").write_text("old\n")
+    (folder / ".gitignore").write_text("dist/\n")
+    (folder / ".env").write_text("A=1")
+
+    command = "ls -a && echo new > src/name.txt && mkdir dist && cp src/name.txt dist/a.txt && exit 3"
+
+    async with stdio(cluster) as client:
+        answer = await call(
+            client,
+            "run_command",
+            command=command,
+            folder="project",
+            artifacts=["dist/*"],
+            return_patch=True,
+            wait_secs=40,
+        )
+        saved = await call(client, "save_job_outputs", job_id=answer["job_id"], folder="saved")
+        again = await call(client, "run_command", command="true", folder="project", wait_secs=40)
+        long = await call(client, "run_command", command="sleep 300", wait_secs=0)
+        cancelled = await call(client, "cancel_job", job_id=long["job_id"])
+
+    assert (answer["finished"], answer["failed"]) == (True, 1)
+    assert ".gitignore" in answer["log"]["text"] and ".env" not in answer["log"]["text"]
+    assert list(answer["sent"]["left_out"]) == [".env"]
+    assert len(saved["files"]) == 3
+    assert (folder.parent / "saved/dist/a.txt").read_text() == "new\n"
+    assert (again["done"], again["sent"]["files_sent"]) == (1, 0)
+    assert (cancelled["finished"], cancelled["failed"]) == (True, 1)
+
+    patch = str(folder.parent / "saved/changes.patch")
+    subprocess.run(["git", "apply", patch], cwd=folder, check=True, env={"PATH": cluster["PATH"]})  # noqa: S607
+
+    assert (folder / "src/name.txt").read_text() == "new\n"
+
+
 @pytest.mark.skipif(not MODULE, reason="SYNAPSE_TEST_MODULE names no image-resize module")
 async def test_wasm_over_stdio(cluster: dict[str, str]) -> None:
     files = Path(cluster["SYNAPSE_MCP_FILES"])

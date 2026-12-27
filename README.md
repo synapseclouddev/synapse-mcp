@@ -10,11 +10,11 @@
 
 ---
 
-Ask in plain language, such as "run the tests on my Linux machine". The assistant lists the machines of your cluster, sends the work and reads its logs and results.
+Ask in plain language, such as "run the tests of this project on my Linux machine". The assistant lists the machines of your cluster, sends the project and the work, and reads its logs and results.
 
 - **One cluster from the machines you have:** Linux, macOS and Windows, chosen by label, memory and CPU.
 - **Parallel and distributed jobs:** shell commands, containers, WebAssembly batches and workflows with shards.
-- **For assistants and for code:** 18 MCP tools and an asynchronous, typed Python client.
+- **For assistants and for code:** 20 MCP tools and an asynchronous, typed Python client.
 
 > [!TIP]
 > In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and continue with your Synapse Cloud account. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
@@ -95,10 +95,10 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `run_command` | Runs a shell command, or one in a container, on one machine | Destructive |
 | `run_wasm` | Runs a WebAssembly module on input files, in batches | Destructive |
 | `run_workflow` | Runs stages that depend on each other, with shards | Destructive |
-| `cancel_workflow` | Stops a workflow and kills its commands | Destructive |
+| `cancel_job`, `cancel_workflow` | Stops the work and kills its commands | Destructive |
 | `revoke_node` | Removes a machine for good | Destructive |
 | `drain_node`, `resume_node` | Stops and restarts new work on a machine | Write |
-| `save_task_output` | Saves a result in `SYNAPSE_MCP_FILES`, never over a file | Write |
+| `save_task_output`, `save_job_outputs` | Saves one result, or all those of a job, in `SYNAPSE_MCP_FILES`, never over a file | Write |
 | `list_nodes` | Machines, their labels, state and use | Read only |
 | `get_cluster` | Address, owner, use and limits of the cluster | Read only |
 | `add_machine` | Commands that add a machine | Read only |
@@ -108,11 +108,38 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `get_task_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
 | `list_workflows`, `get_workflow` | Workflows and their stages | Read only |
 
-The hosted server has all of them except `save_task_output`, because it has no directory of yours.
+The hosted server has all of them except `save_task_output` and `save_job_outputs`, because it has no directory of yours.
 
 The marks are hints: the assistant decides whether to ask you before a call.
 
-The Synapse server cannot cancel a job sent on its own, so neither can these tools. Send long work as a workflow of one stage.
+## Project folders
+
+A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.13 on the server and on the machine.
+
+Name the folders that may be sent, in the environment of the server:
+
+```bash
+claude mcp add --scope user --transport stdio --env SYNAPSE_MCP_PROJECTS=/path/to/project synapse -- uvx synapsecloud-mcp
+```
+
+Then ask, for example, "run the tests of this project on the cluster". `run_command` and `run_workflow` take:
+
+| Argument | Meaning |
+|---|---|
+| `folder` | Folder to send, inside `SYNAPSE_MCP_PROJECTS`. `.` is the first one |
+| `project` | A folder sent before, by the id of an earlier answer or of `push` |
+| `artifacts` | Files to bring back, such as `dist/*.whl` or `reports/**/*.xml`, also when the command fails |
+| `return_patch` | Brings back what the command changed as `changes.patch`, for `git apply` |
+
+- **Only changes travel.** The server keeps each file once, and the machine keeps what it had.
+- **Git chooses the files:** the tracked ones and the new ones that `.gitignore` does not name. It needs `git` on this computer, and the folder does not need to be a repository.
+- **Secrets stay here**, even when Git tracks them: files with names such as `.env`, `*.pem` or `id_ed25519`, and files with a private key or a known kind of token. Links and files above the upload limit stay too. The answer names each file left out in `sent`. This is a safety net and does not know every secret: keep them out of the project.
+
+The hosted server cannot read your computer. Send the folder from a terminal and give the assistant the id it prints:
+
+```bash
+uvx synapsecloud-mcp push /path/to/project
+```
 
 ## Machines
 
@@ -183,7 +210,9 @@ workflow = await cluster.run_workflow(
 | `add_machine` | Commands that add a machine. `show_join_token=True` includes the secret |
 | `run` | A command, or a command in a container |
 | `submit`, `upload_module` | A WebAssembly module on input files |
+| `send_project` | Sends a folder and returns the `project` for `run` and `run_workflow` |
 | `job`, `jobs`, `task`, `log`, `output` | State, logs and results |
+| `cancel` | Stops a job |
 | `run_workflow`, `workflow`, `workflows`, `cancel_workflow` | Workflows |
 | `login`, `logout` | Session of the owner of a cluster |
 
@@ -209,6 +238,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | `SYNAPSE_TOKEN` | the login | Admin token, or a session token of the owner. Replaces the login |
 | `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `add_machine` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
+| `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |
 
 For the HTTP transport:
 
@@ -268,7 +298,7 @@ The page without a dashboard uses the token once, to open a session, and does no
 - An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person connects again.
 - A request to connect can only be finished in the browser that started it, within 15 minutes, and after a click. Attempts are limited by address.
 - Grants live in the memory of one process and only digests of its tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
-- It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
+- It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES`, `SYNAPSE_MCP_PROJECTS` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
 - It needs a proxy with TLS in front, which must add the address of the person to the end of `X-Forwarded-For`. The [`Dockerfile`](https://github.com/synapseclouddev/synapse-mcp/blob/main/Dockerfile) runs it.
 
 ## Security

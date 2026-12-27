@@ -1,0 +1,49 @@
+import re
+from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
+
+NAMES = (
+    ".env", ".env.*", "*.env", ".envrc",
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.ppk", "*.asc", "*.gpg",
+    "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
+    ".npmrc", ".pypirc", ".netrc", "_netrc", ".pgpass", ".htpasswd", ".git-credentials", ".dockercfg",
+    "credentials", "credentials.json", "credentials.*.json", "client_secret*.json",
+    "service-account*.json", "service_account*.json", "secrets.y*ml", "secrets.json", "secrets.toml",
+    "*.tfstate", "*.tfstate.*", "*.tfvars", "*.tfvars.json",
+)  # fmt: skip
+SAMPLES = ("*.example", "*.sample", "*.template", "*.dist", "*.pub")
+FOLDERS = {".aws", ".ssh", ".gnupg", ".kube", ".docker", ".azure", ".gcloud"}
+
+CONTENT = {
+    "a private key": rb"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:\\r|\\n|\s)+[A-Za-z0-9+/=:, -]{24}",
+    "an AWS key": rb"\b(?:AKIA|ASIA)(?![A-Z0-9]{9}EXAMPLE)[A-Z0-9]{16}\b",
+    "a GitHub token": rb"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60})",
+    "a GitLab token": rb"\bglpat-[A-Za-z0-9_-]{20}",
+    "a Slack token": rb"\bxox[abprs]-[0-9]{8}[A-Za-z0-9-]{12}",
+    "a Stripe key": rb"\b[rs]k_live_[A-Za-z0-9]{20}",
+    "a Google key": rb"\bAIza[A-Za-z0-9_-]{35}",
+    "an API key": rb"\bsk-(?:ant|proj)-[A-Za-z0-9_-]{32}",
+    "an npm token": rb"\bnpm_[A-Za-z0-9]{36}",
+    "a PyPI token": rb"\bpypi-AgEI[A-Za-z0-9_-]{32}",
+    "a Synapse token": rb"\bsyn_(?:admin|join|session)_[0-9a-f]{64}",
+}
+SCANS = {what: re.compile(pattern) for what, pattern in CONTENT.items()}
+
+
+def secret_name(path: str) -> bool:
+    """Whether files with this path usually hold secrets."""
+    parts = PurePosixPath(path.lower()).parts
+    name = parts[-1]
+
+    if any(part in FOLDERS for part in parts[:-1]):
+        return True
+
+    if any(fnmatchcase(name, sample) for sample in SAMPLES):
+        return False
+
+    return any(fnmatchcase(name, pattern) for pattern in NAMES)
+
+
+def secret_content(content: bytes) -> str | None:
+    """What kind of secret the content has, if any."""
+    return next((what for what, scan in SCANS.items() if scan.search(content)), None)
