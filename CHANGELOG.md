@@ -2,11 +2,12 @@
 
 ## v0.8.0 — 2026-12-27
 
-### Breaking Changes
-- run commands in containers unless the user allowed otherwise, and accept the keys of applications (#15) (#34)
-
 ### Features
+- accept the keys of applications, with their limits and their own history (#15) (#34)
 - show machine tools, accept requires and add nodes_install (#35) (#36)
+
+### Bug Fixes
+- run commands without an image by default, as before 0.8 (#15) (#37)
 
 ## v0.7.0 — 2026-12-27
 
