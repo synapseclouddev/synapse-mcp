@@ -9,7 +9,7 @@
       "name": "synapse-mcp",
       "source": "./",
       "description": "Run work on the machines of a Synapse cluster: commands, containers, WebAssembly and workflows.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }
