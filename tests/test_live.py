@@ -13,9 +13,13 @@ from typing import Any
 import httpx2
 import pytest
 from mcp import Client, StdioServerParameters
+from starlette.testclient import TestClient
 
 from synapse_mcp.cluster import Cluster
+from synapse_mcp.config import OAuthConfig
 from synapse_mcp.errors import ServerError
+from synapse_mcp.oauth.app import create_app
+from tests.test_oauth import CLAUDE, ISSUER, Service, Synapse, documents
 
 BINARY = os.environ.get("SYNAPSE_TEST_BINARY", "")
 MODULE = os.environ.get("SYNAPSE_TEST_MODULE", "")
@@ -259,3 +263,33 @@ async def test_machine_tools_over_stdio(cluster: dict[str, str]) -> None:
     assert info["nodes"] == 1
     assert "syn_join_" not in json.dumps([info, guide])
     assert (drained, resumed, left) == (True, False, [])
+
+
+def test_people_sign_in_with_a_real_server(cluster: dict[str, str]) -> None:
+    url = cluster["SYNAPSE_URL"]
+    password = os.urandom(16).hex()
+    emails = ("ana@example.com", "eva@example.com")
+
+    for email in emails:
+        admin = {"Authorization": "Bearer syn_admin_" + os.urandom(32).hex()}
+        owner = {"email": email, "password": password}
+        httpx2.post(f"{url}/v1/cluster", json=owner, headers=admin).raise_for_status()
+
+    app = create_app(OAuthConfig(url, ISSUER), documents=httpx2.MockTransport(documents))
+
+    with TestClient(app, base_url=ISSUER, follow_redirects=False) as client:
+        service = Service(client, Synapse())
+
+        assert service.allow(emails[0], "wrong").status_code == 401
+
+        tokens = [service.exchange(service.code(email, password=password)).json() for email in emails]
+        owners = [service.call(it["access_token"], "get_cluster")["structuredContent"] for it in tokens]
+        fresh = service.refresh(tokens[0]["refresh_token"]).json()
+
+        assert [owner["email"] for owner in owners] == list(emails)
+        assert service.call(fresh["access_token"], "list_nodes")["structuredContent"] == {"nodes": []}
+
+        client.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})
+
+        assert service.rpc(fresh["access_token"]).status_code == 401
+        assert service.rpc(tokens[1]["access_token"]).status_code == 200

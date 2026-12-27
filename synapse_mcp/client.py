@@ -49,9 +49,11 @@ class Client:
         """Keep these out of the text of every error."""
         self._secrets += tuple(secret for secret in secrets if secret)
 
-    async def sign_in(self, email: str, password: str) -> str:
+    async def sign_in(self, email: str, password: str, visitor: str = "") -> str:
+        """`visitor` is the address of the person, for the limits of the server on sign in attempts."""
         body = {"email": email, "password": password}
-        answer = await self._json("POST", "/v1/sessions", json=body)
+        headers = {"X-Synapse-Visitor": visitor} if visitor else {}
+        answer = await self._json("POST", "/v1/sessions", json=body, headers=headers)
 
         try:
             return str(answer["token"])

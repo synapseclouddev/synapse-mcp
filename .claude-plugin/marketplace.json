@@ -1,15 +1,16 @@
 {
   "name": "synapsecloud",
+  "description": "Plugins of Synapse, to run work on your own machines.",
   "owner": {
     "name": "Synapse Cloud",
     "url": "https://github.com/synapseclouddev"
   },
   "plugins": [
     {
-      "name": "synapse-mcp",
-      "source": "./",
-      "description": "Run work on the machines of a Synapse cluster: commands, containers, WebAssembly and workflows.",
-      "version": "0.2.0"
+      "name": "synapsecloud",
+      "source": "./plugin",
+      "description": "Run commands, containers, WebAssembly and workflows on the machines of your own Synapse cluster, and read their logs and results.",
+      "version": "0.3.0"
     }
   ]
 }

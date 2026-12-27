@@ -1,0 +1,6 @@
+*
+!synapse_mcp
+!pyproject.toml
+!poetry.lock
+!README.md
+**/__pycache__

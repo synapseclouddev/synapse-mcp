@@ -31,3 +31,23 @@ jobs:
 
       - name: Tests
         run: poetry run pytest
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: docker build --tag synapse-mcp:test .
+
+      - name: Refuses a call without a token
+        run: |
+          docker run --detach --name mcp --publish 127.0.0.1:8765:8765 \
+            --env SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com synapse-mcp:test
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8765/
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:8765/mcp)" = 401
+          curl --silent --fail http://127.0.0.1:8765/.well-known/oauth-protected-resource/mcp
+          ! docker run --rm --env SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com --env SYNAPSE_TOKEN=x synapse-mcp:test

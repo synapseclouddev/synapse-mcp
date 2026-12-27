@@ -17,7 +17,7 @@ description: Runs one shell command, container or WebAssembly module on the mach
 
 ## Rules
 
-- When the server says the token is wrong or the session ended, the user signs in with `synapse-mcp login` in a terminal. Never ask for a password or a token in the chat.
+- When the server says the token is wrong or the session ended, the user connects Synapse again in the settings of the assistant or, when the server runs on this computer, runs `synapse-mcp login` in a terminal. Never ask for a password or a token in the chat.
 - A command starts in an empty directory that is deleted at the end. Make it fetch what it needs, and print or upload what it produces.
 - Ask for `retries` only when the command can safely run twice.
 - Do not put secrets in `command` or `env`: the operator of the server can read them.
@@ -25,7 +25,7 @@ description: Runs one shell command, container or WebAssembly module on the mach
 
 ## WebAssembly inputs and outputs
 
-- Give each input a `name` and one of `text`, `base64` or `path`. A `path` is inside the directory of `SYNAPSE_MCP_FILES`.
+- Give each input a `name` and one of `text`, `base64` or `path`. A `path` is inside the directory of `SYNAPSE_MCP_FILES` and works only when the server runs on this computer.
 - Set `batch_size` to spread many inputs over machines.
 - Keep the `module_sha` of the answer and pass it as `module: {"sha": ...}` to use the module again.
-- Each task lists its `outputs`. Read a small one with `get_task_output` and keep a large one with `save_task_output`.
+- Each task lists its `outputs`. Read a small one with `get_task_output` and keep a large one with `save_task_output`, when that tool exists.

@@ -1,6 +1,18 @@
 # Privacy policy
 
-This policy covers synapse-mcp, the library and MCP server published as `synapsecloud-mcp`.
+This policy covers synapse-mcp, the library and MCP server published as `synapsecloud-mcp`, and the hosted server at `https://mcp.synapsecloud.dev`, which the Claude connector and plugin use.
+
+## The hosted server
+
+- **When you connect**, you type your email and password in a page of `mcp.synapsecloud.dev`. It passes them to `https://server.synapsecloud.dev` to open a session, and neither stores them nor shows them to the assistant.
+- **While you are connected**, it keeps that session and digests of the tokens of the assistant in memory, for 7 days at most. They are gone when you disconnect or when the server restarts.
+- **When the assistant calls a tool**, it passes the commands, variables, modules and inputs to `server.synapsecloud.dev`, and the results back to the assistant. It stores neither.
+- **To limit attempts to sign in**, it counts them by IP address and email in memory, over 15 minutes. It passes the IP address to `server.synapsecloud.dev` for the same purpose.
+- Its log says that something was refused or revoked, without the email, the address, the commands or the results.
+
+The data is not sold, not used for advertising and not used to build profiles. The [privacy policy of Synapse Cloud](https://app.synapsecloud.dev/privacy) says what `server.synapsecloud.dev` keeps, for how long, and what your rights are.
+
+The rest of this policy covers the package you run yourself, except for what the Synapse server keeps, which is the same in both cases.
 
 ## What it stores
 
@@ -15,7 +27,7 @@ The package sends no telemetry and no analytics, and sends nothing to anyone els
 
 ## How long it is kept
 
-The token stays on your machine until you sign out. The server keeps finished jobs and unused modules for a time set by its operator, 24 hours by default.
+The token of a package you run stays on your machine until you sign out. The Synapse server keeps finished jobs and unused modules for a time set by its operator, 24 hours by default.
 
 ## Contact
 

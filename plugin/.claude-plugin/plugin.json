@@ -1,0 +1,29 @@
+{
+  "name": "synapsecloud",
+  "displayName": "Synapse Cloud",
+  "version": "0.3.0",
+  "description": "Run commands, containers, WebAssembly and workflows on the machines of your own Synapse cluster, and read their logs and results.",
+  "author": {
+    "name": "Synapse Cloud",
+    "email": "support@actionplatform.io",
+    "url": "https://github.com/synapseclouddev"
+  },
+  "homepage": "https://app.synapsecloud.dev",
+  "repository": "https://github.com/synapseclouddev/synapse-mcp",
+  "license": "Apache-2.0",
+  "keywords": [
+    "distributed-computing",
+    "cluster",
+    "job-scheduler",
+    "workflow",
+    "webassembly"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md",
+  "mcpServers": {
+    "synapse": {
+      "type": "http",
+      "url": "https://mcp.synapsecloud.dev/mcp"
+    }
+  }
+}

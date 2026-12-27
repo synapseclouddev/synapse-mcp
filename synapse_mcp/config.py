@@ -12,6 +12,11 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 JOIN_PREFIX = "syn_join_"
 MIN_HTTP_TOKEN = 32
+CLIENTS = (
+    "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    "https://claude.ai/oauth/claude-code-client-metadata",
+)
+PERSONAL = ("SYNAPSE_TOKEN", "SYNAPSE_MCP_TOKEN", "SYNAPSE_MCP_FILES", "SYNAPSE_MCP_SHOW_JOIN_TOKEN")
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,21 @@ class HttpConfig:
     port: int
     token: str = field(repr=False)
     allowed_hosts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OAuthConfig:
+    """The hosted server. It holds no token: each person signs in."""
+
+    url: str
+    issuer: str
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+    clients: tuple[str, ...] = CLIENTS
+
+    @property
+    def resource(self) -> str:
+        return f"{self.issuer}/mcp"
 
 
 def read_config(env: Mapping[str, str], load: Callable[[], Credentials | None] = lambda: None) -> Config:
@@ -83,13 +103,56 @@ def read_http_config(
         raise ConfigError("SYNAPSE_MCP_TOKEN must not be the token of the cluster")
 
     host = host or env.get("SYNAPSE_MCP_HOST") or DEFAULT_HOST
-    names = (name.strip() for name in env.get("SYNAPSE_MCP_ALLOWED_HOSTS", "").split(","))
-    allowed = tuple(name for name in names if name)
+    allowed = _list(env, "SYNAPSE_MCP_ALLOWED_HOSTS")
 
     if not is_loopback(host) and not allowed:
         raise ConfigError(f"set SYNAPSE_MCP_ALLOWED_HOSTS to the public names of this server to bind {host}")
 
     return HttpConfig(host=host, port=port or _port(env), token=token, allowed_hosts=allowed)
+
+
+def read_oauth_config(
+    env: Mapping[str, str], host: str | None = None, port: int | None = None
+) -> OAuthConfig:
+    for name in PERSONAL:
+        if env.get(name, "").strip():
+            raise ConfigError(f"{name} cannot be set with the oauth transport: many people share this server")
+
+    return OAuthConfig(
+        url=_secure(env.get("SYNAPSE_URL") or DEFAULT_URL, "SYNAPSE_URL"),
+        issuer=_issuer(env.get("SYNAPSE_MCP_PUBLIC_URL", "")),
+        host=host or env.get("SYNAPSE_MCP_HOST") or DEFAULT_HOST,
+        port=port or _port(env),
+        clients=_list(env, "SYNAPSE_MCP_CLIENTS") or CLIENTS,
+    )
+
+
+def _issuer(value: str) -> str:
+    if not value.strip():
+        raise ConfigError("set SYNAPSE_MCP_PUBLIC_URL to the public address, such as https://mcp.example.com")
+
+    url = _secure(value, "SYNAPSE_MCP_PUBLIC_URL")
+    parts = urlsplit(url)
+
+    if parts.path:
+        raise ConfigError("SYNAPSE_MCP_PUBLIC_URL cannot have a path")
+
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+def _secure(value: str, name: str) -> str:
+    url = parse_url(value, name)
+
+    if not url.startswith("https://") and not is_loopback(urlsplit(url).hostname or ""):
+        raise ConfigError(f"{name} needs https")
+
+    return url
+
+
+def _list(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    values = (value.strip() for value in env.get(name, "").split(","))
+
+    return tuple(value for value in values if value)
 
 
 def is_loopback(host: str) -> bool:
@@ -131,7 +194,7 @@ def _origin(url: str) -> tuple[str, str, str]:
     return parts.scheme.lower(), parts.netloc.lower(), parts.path
 
 
-def parse_url(value: str) -> str:
+def parse_url(value: str, name: str = "SYNAPSE_URL") -> str:
     try:
         parts = urlsplit(value.strip())
         valid = parts.scheme in ("http", "https") and parts.hostname and parts.port != 0
@@ -140,7 +203,7 @@ def parse_url(value: str) -> str:
         valid = False
 
     if not valid or parts.username or parts.password or parts.query or parts.fragment:
-        raise ConfigError("SYNAPSE_URL must be an address such as https://server.synapsecloud.dev")
+        raise ConfigError(f"{name} must be an address such as {DEFAULT_URL}")
 
     return value.strip().rstrip("/")
 

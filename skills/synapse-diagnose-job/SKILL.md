@@ -24,7 +24,7 @@ Only read until the cause is known. Do not run the work again to see what happen
 | Failed in one system only | A tool is missing, or its options differ | Use an `image`, or `runs_on` |
 | Killed at its time limit | `timeout_secs` is short, or the command waits for input | Raise the limit or make it not ask |
 | `quarantined` | A WebAssembly task failed on all its attempts | Fix the module or the input first |
-| Server answers `401` | The token is wrong, or its session ended | The user runs `synapse-mcp login` in a terminal and restarts the assistant, or sets a new `SYNAPSE_TOKEN` |
+| Server answers `401` | The token is wrong, or its session ended | The user connects Synapse again in the settings of the assistant. When the server runs on this computer, the user runs `synapse-mcp login` in a terminal and restarts the assistant, or sets a new `SYNAPSE_TOKEN` |
 | `no cluster with this token` | `SYNAPSE_URL` names another server, or the cluster was never created | The user signs in to the right server with `synapse-mcp login <address>` |
 
 ## Report
