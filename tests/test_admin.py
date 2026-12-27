@@ -5,7 +5,7 @@ from mcp.server import MCPServer
 
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.config import read_config
-from synapse_mcp.errors import ServerError, SynapseError
+from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.server import create_server
 from tests.fake import JOIN, NODE_KEY, TOKEN, FakeSynapse
@@ -91,32 +91,6 @@ async def test_the_library_checks_the_key(synapse: FakeSynapse) -> None:
 
 async def test_an_unknown_machine_is_refused(server: MCPServer) -> None:
     assert "404" in await refuse(server, "revoke_node", key="f" * 12)
-
-
-async def test_the_library_changes_and_recovers_the_password(synapse: FakeSynapse) -> None:
-    async with Cluster("http://synapse.test", TOKEN, transport=synapse.transport()) as cluster:
-        await cluster.change_password("the old password", "the new password")
-
-    await Cluster.forgot_password("owner@example.com", "http://synapse.test", transport=synapse.transport())
-    await Cluster.reset_password(
-        "recovery", "another password", "http://synapse.test", transport=synapse.transport()
-    )
-
-    assert synapse.passwords == [
-        {"current": "the old password", "password": "the new password"},
-        {"token": "recovery", "password": "another password"},
-    ]
-    assert ["authorization" in request.headers for request in synapse.requests] == [True, False, False]
-
-
-async def test_password_errors_hide_the_passwords(synapse: FakeSynapse) -> None:
-    async with Cluster(
-        "http://synapse.test", "syn_admin_" + "f" * 64, transport=synapse.transport()
-    ) as cluster:
-        with pytest.raises(ServerError) as error:
-            await cluster.change_password("unauthorized", "the new password")
-
-    assert "unauthorized" not in str(error.value)
 
 
 async def test_no_tool_takes_or_returns_a_password(server: MCPServer) -> None:

@@ -108,21 +108,11 @@ The marks are hints: the assistant decides whether to ask you before a call.
 
 The Synapse server cannot cancel a job sent on its own, so neither can these tools. Send long work as a workflow of one stage.
 
-## Account and machines
-
-Passwords and recovery links are typed in a terminal, in hidden prompts. No tool takes or returns them.
+## Machines
 
 ```bash
-uvx synapsecloud-mcp password change
-
-uvx synapsecloud-mcp password forgot
-
-uvx synapsecloud-mcp password reset
-
 uvx synapsecloud-mcp join-token
 ```
-
-`password change` uses your login. `forgot` asks the server to email a link, which needs a server set up to send email, and `reset` takes that link. A new password ends every session. An admin token stays valid.
 
 `join-token` shows the secret that `synapse agent --token` takes to add a machine. It refuses to write to a file or a pipe.
 
@@ -185,7 +175,6 @@ workflow = await cluster.run_workflow(
 | `info` | The same as the server sends it, with the join token |
 | `drain`, `resume`, `revoke` | State of a machine, by the `key` of `nodes` |
 | `add_machine` | Commands that add a machine. `show_join_token=True` includes the secret |
-| `change_password`, `forgot_password`, `reset_password` | Password of the owner |
 | `run` | A command, or a command in a container |
 | `submit`, `upload_module` | A WebAssembly module on input files |
 | `job`, `jobs`, `task`, `log`, `output` | State, logs and results |
@@ -212,7 +201,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 |---|---|---|
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | Address of the Synapse server for `SYNAPSE_TOKEN`. With a login, it must be empty or the address of the login |
 | `SYNAPSE_TOKEN` | the login | Admin token, or a session token of the owner. Replaces the login |
-| `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `add_machine` return the join token. Read [the risk](#account-and-machines) first |
+| `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `add_machine` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 
 For the HTTP transport:

@@ -90,41 +90,6 @@ class Cluster:
 
         return cls(url, token, transport=transport)
 
-    @classmethod
-    async def forgot_password(
-        cls,
-        email: str,
-        url: str = DEFAULT_URL,
-        *,
-        transport: httpx2.AsyncBaseTransport | None = None,
-    ) -> None:
-        """Ask for a link to choose a new password. The answer does not say whether the email exists."""
-        client = Client(parse_url(url), None, transport)
-
-        try:
-            await client.forgot_password(email)
-
-        finally:
-            await client.aclose()
-
-    @classmethod
-    async def reset_password(
-        cls,
-        recovery: str,
-        password: str,
-        url: str = DEFAULT_URL,
-        *,
-        transport: httpx2.AsyncBaseTransport | None = None,
-    ) -> None:
-        """Set a new password with the token of a recovery email. Every session ends."""
-        client = Client(parse_url(url), None, transport, secrets=(recovery, password))
-
-        try:
-            await client.reset_password(recovery, password)
-
-        finally:
-            await client.aclose()
-
     def __repr__(self) -> str:
         return f"Cluster(url={self.url!r})"
 
@@ -146,12 +111,6 @@ class Cluster:
     async def info(self) -> dict[str, Any]:
         """The limits of the cluster and its join token, which is a secret."""
         return await self._client.info()
-
-    async def change_password(self, current: str, password: str) -> None:
-        """Change the password of the owner. Every session ends, also the one of this object."""
-        self._client.redact(current, password)
-
-        await self._client.change_password(current, password)
 
     async def details(self) -> ClusterDetails:
         """The owner, use and limits of the cluster, without the join token."""

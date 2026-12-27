@@ -45,10 +45,6 @@ class Client:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    def redact(self, *secrets: str) -> None:
-        """Keep these out of the text of every error."""
-        self._secrets += tuple(secret for secret in secrets if secret)
-
     async def sign_in(self, email: str, password: str, visitor: str = "") -> str:
         """`visitor` is the address of the person, for the limits of the server on sign in attempts."""
         body = {"email": email, "password": password}
@@ -63,15 +59,6 @@ class Client:
 
     async def sign_out(self) -> None:
         await self._request("POST", "/v1/sessions/end")
-
-    async def change_password(self, current: str, password: str) -> None:
-        await self._request("POST", "/v1/password", json={"current": current, "password": password})
-
-    async def forgot_password(self, email: str) -> None:
-        await self._request("POST", "/v1/password/forgot", json={"email": email})
-
-    async def reset_password(self, token: str, password: str) -> None:
-        await self._request("POST", "/v1/password/reset", json={"token": token, "password": password})
 
     async def drain(self, key: str) -> None:
         await self._request("POST", f"/v1/nodes/{segment(key)}/drain")

@@ -35,7 +35,6 @@ class FakeSynapse:
         self.failures: list[httpx2.Response | Exception] = []
         self.drained: dict[str, bool] = {}
         self.revoked: list[str] = []
-        self.passwords: list[dict[str, str]] = []
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.answer)
@@ -54,14 +53,6 @@ class FakeSynapse:
         if request.url.path == "/v1/sessions":
             return httpx2.Response(200, json={"token": SESSION, "expires_secs": 604800})
 
-        if request.url.path == "/v1/password/forgot":
-            return httpx2.Response(202)
-
-        if request.url.path == "/v1/password/reset":
-            self.passwords.append(json.loads(request.content))
-
-            return httpx2.Response(200)
-
         if request.headers.get("authorization") not in (f"Bearer {TOKEN}", f"Bearer {SESSION}"):
             return httpx2.Response(401, text="unauthorized")
 
@@ -70,11 +61,6 @@ class FakeSynapse:
         match request.method, parts:
             case "GET", ["cluster"]:
                 return httpx2.Response(200, json=CLUSTER)
-
-            case "POST", ["password"]:
-                self.passwords.append(json.loads(request.content))
-
-                return httpx2.Response(200)
 
             case "POST", ["nodes", key, "drain" | "resume" as action] if key == NODE_KEY:
                 self.drained[key] = action == "drain"
