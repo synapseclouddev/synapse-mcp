@@ -18,7 +18,7 @@ from synapse_mcp.config import (
     read_login,
     refuse_join,
 )
-from synapse_mcp.errors import SynapseError
+from synapse_mcp.errors import ServerError, SynapseError
 from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels
 from synapse_mcp.store import Store
 from synapse_mcp.types import (
@@ -35,6 +35,7 @@ from synapse_mcp.types import (
 
 POLL_SECS = 1.0
 LOG_BYTES = 16 << 10
+OUTPUTS_SHOWN = 50
 NODE_KEY = r"^[0-9a-f]{12,64}$"
 JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
 INSTALL_AGENT = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli"
@@ -277,7 +278,19 @@ class Cluster:
         return cast(LogChunk, await self._client.task_log(job_id, task_id, max_bytes, before))
 
     async def output(self, task_id: int, name: str, *, max_bytes: int = MAX_FILE) -> bytes:
-        return await self._client.output(task_id, name, max_bytes)
+        """One output file of a task. When it is missing, the error names the ones the task has."""
+        try:
+            return await self._client.output(task_id, name, max_bytes)
+
+        except ServerError as error:
+            if error.status != 404:
+                raise
+
+            names = (await self.task(task_id))["outputs"]
+            has = ", ".join(names[:OUTPUTS_SHOWN]) or "no outputs"
+            more = f" and {len(names) - OUTPUTS_SHOWN} more" if len(names) > OUTPUTS_SHOWN else ""
+
+            raise ServerError(404, f"{error.reason}. Task {task_id} has: {has}{more}") from None
 
     async def run_workflow(
         self,
