@@ -1,22 +1,18 @@
 # Synapse Cloud
 
-Run work on your own machines from a conversation. This plugin connects to the hosted Synapse MCP server and adds three skills that run a job, run a workflow and find out why a job failed.
+Run work on your own machines from a conversation. This plugin connects to the hosted Synapse server and adds three skills that run a job, run a workflow and find out why a job failed.
 
 It needs a [Synapse Cloud](https://app.synapsecloud.dev) cluster with at least one machine connected.
 
-## Install
+## Connect
 
-```
-/plugin install synapsecloud --marketplace synapseclouddev/synapse-mcp
-```
-
-Then run `/mcp`, choose **synapse** and **Authenticate**. The browser opens the dashboard at `app.synapsecloud.dev`: sign in if it asks you to, and choose **Continue**. Access ends after 7 days: authenticate again then.
+Choose to authenticate **synapse** when the assistant asks. The browser opens the dashboard of Synapse Cloud: sign in if it asks you to, and choose **Continue**. Access ends after 7 days, and then you connect again.
 
 ## Use
 
 - "Which of my Synapse machines are online, and how busy are they?"
-- "Run `df -h` on my Linux machine and tell me which disk is almost full."
-- "Run the tests of github.com/you/web in four shards, then a report."
+- "Tell me which disk of my Linux machine is almost full."
+- "Run the tests of my project in four shards, then a report."
 - "Why did my last job fail?"
 
 | Skill | What it does |
@@ -27,8 +23,8 @@ Then run `/mcp`, choose **synapse** and **Authenticate**. The browser opens the 
 
 ## Security
 
-Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Keep the approval of tool calls on, and read each command before you allow it. Only the cluster you signed in to can be reached.
+Commands run on your machines **without a sandbox**, with the permissions of the user that started Synapse on each. Keep the approval of tool calls on, and read each command before you allow it. Only the cluster of the account you connected can be reached.
 
 ## Privacy and support
 
-The plugin sends the work you ask for to `mcp.synapsecloud.dev`. See the [privacy policy](https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md). Write to support@actionplatform.io for help.
+The plugin sends the work you ask for to the hosted Synapse server. See the [privacy policy](https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md) and write to [support](mailto:support@actionplatform.io) for help.

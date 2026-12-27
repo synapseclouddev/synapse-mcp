@@ -10,6 +10,25 @@ ROOT = Path(__file__).parent.parent
 COMMAND = ["uvx", "synapsecloud-mcp"]
 CONFIGS = sorted(path for path in (ROOT / "examples").iterdir() if path.suffix in (".json", ".toml"))
 SKILLS = sorted(path for path in (ROOT / "skills").iterdir() if path.is_dir())
+PLUGIN = sorted(path for path in (ROOT / "plugin").rglob("*") if path.suffix in (".json", ".md"))
+REFUSED = {
+    "setup": r"\b(re|un)?install\w*|\bdownload\w*|\bset ?up\b|\bterminal\b|(?<!\S)`?--\w+|&&|\bsudo\b",
+    "package manager": r"\b(npm|npx|pnpm|yarn|bun|pip|pipx|uvx?|poetry|brew|apt|cargo|curl|wget|git clone)\b",
+    "variable": r"\$|%\w+%|SYNAPSE_(URL|TOKEN|MCP)",
+    "secret": r"\b(tokens?|passwords?|secrets?|credentials?|api keys?)\b",
+    "file of settings": r"\bsettings?\b|(?<![\w)\]])\.(mcp|env|claude|codex|gemini|cursor|vscode|netrc)\b",
+    "agent": r"\b(sub)?agents?\b|\bclaude\b|\b(AGENTS|GEMINI)\.md\b",
+    "hook": r"\bhooks?\b|\b(Pre|Post)ToolUse\b|\bSession(Start|End)\b|\bSubagentStop\b|\bUserPromptSubmit\b",
+    "character code": r"&#?\w+;",
+    "address in code": r"`[^`\n]*(://|\w\.(com|dev|io|org)\b)[^`\n]*`",
+}
+LOOSE_LINK = r"<(https?|mailto):|\]\[|^\[[^\]]+\]:|(?<!\]\()(https?://|mailto:)"
+
+
+def refused(text: str) -> dict[str, str]:
+    matches = {name: re.search(rule, text, re.IGNORECASE | re.MULTILINE) for name, rule in REFUSED.items()}
+
+    return {name: match.group() for name, match in matches.items() if match}
 
 
 def servers(path: Path) -> dict[str, Any]:
@@ -65,3 +84,29 @@ def test_the_plugin_holds_the_same_skills_and_the_hosted_server() -> None:
     assert manifest["mcpServers"] == {"synapse": {"type": "http", "url": "https://mcp.synapsecloud.dev/mcp"}}
     assert (plugin / "LICENSE").read_text() == (ROOT / "LICENSE").read_text()
     assert not [path for path in plugin.rglob("*") if path.is_symlink()]
+
+
+@pytest.mark.parametrize("path", PLUGIN, ids=lambda path: path.relative_to(ROOT / "plugin").as_posix())
+def test_the_plugin_has_nothing_that_the_directory_refuses(path: Path) -> None:
+    text = path.read_text()
+
+    assert refused(text) == {}
+    assert path.suffix != ".md" or not re.search(LOOSE_LINK, text, re.MULTILINE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Install it first",
+        "`npm ci`",
+        "$SYNAPSE_SHARD",
+        "Paste the token",
+        "Open .mcp.json",
+        "SessionStart",
+        "CLAUDE.md",
+        "&amp;",
+        "`mcp.synapsecloud.dev`",
+    ],
+)
+def test_the_guard_of_the_plugin_finds(text: str) -> None:
+    assert refused(text)
