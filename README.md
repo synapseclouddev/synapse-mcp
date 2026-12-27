@@ -167,7 +167,7 @@ They need Synapse 0.14 on the server. An older one ignores `request_key` and ret
 - **`cache`** names a folder that stays on each machine, so the next run does not download the dependencies again. `run_command` and the stages of `run_workflow` take it too. The path is in `SYNAPSE_CACHE`.
 - **A stage reads the files of an earlier one** with `files_from`: they are in `needs/<stage>/<shard>/`.
 
-They need Synapse 0.15 on the server and on the machines.
+They need Synapse 0.14 on the server and on the machines.
 
 ## Machines
 

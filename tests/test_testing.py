@@ -154,6 +154,14 @@ async def test_the_suite_becomes_one_job(server: MCPServer, synapse: FakeSynapse
 
 
 @pytest.mark.anyio
+async def test_a_repeated_suite_keeps_its_parts(server: MCPServer, synapse: FakeSynapse) -> None:
+    await call(server, "run_tests", parts=3, request_key="tests")
+    again = await call(server, "run_tests", request_key="tests")
+
+    assert (again["total"], again["repeated"]) == (3, True)
+
+
+@pytest.mark.anyio
 async def test_there_is_one_part_for_each_machine(server: MCPServer, synapse: FakeSynapse) -> None:
     await call(server, "run_tests", runner="custom", command="./test.sh")
 

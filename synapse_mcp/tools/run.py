@@ -206,8 +206,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         """Run shell or container commands as stages that depend on each other.
 
         Each stage starts in a new copy of the project folder, or in an empty directory, maybe on another
-        machine. A stage gets the files of an earlier one with files_from. Returns the workflow. Once a stage starts, its job_id
-        gives its tasks and logs.
+        machine. A stage gets the files of an earlier one with files_from. Returns the workflow. Once a stage
+        starts, its job_id gives its tasks and logs.
         """
         sent = await send_folder(cluster, files, folder, project)
 

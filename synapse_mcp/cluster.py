@@ -305,7 +305,7 @@ class Cluster:
             "job_id": _named(request_key)["job_id"],
         }
         variables = common["env"]
-        total = parts or await self._machines_for(common["runs_on"], placement)
+        total = parts or await self._parts_for(common, placement, request_key)
         repeated = False
 
         for part in range(1, total + 1):
@@ -342,6 +342,12 @@ class Cluster:
         results = {**merge(parts, FAILURES_SHOWN), "parts_without_report": silent}
 
         return cast(Job, {**found, "results": results})
+
+    async def _parts_for(self, task: Mapping[str, Any], placement: Placement, request_key: str | None) -> int:
+        """The parts of the first request with this key, or one for each machine."""
+        sent = (await self._client.job(str(task["job_id"])))["total"] if request_key else 0
+
+        return int(sent) or await self._machines_for(task["runs_on"], placement)
 
     async def _machines_for(self, labels: Sequence[str], placement: Placement) -> int:
         """How many machines could take a part now."""
