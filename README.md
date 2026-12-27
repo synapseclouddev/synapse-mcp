@@ -128,7 +128,7 @@ synapse key create --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 my-assista
 
 The hosted server also takes a key where it asks for a token.
 
-Commands run with or without a container. To allow only containers, create the key with `--containers-only`, or start the agent of a machine with `synapse agent --containers-only`. Both are off by default. A command without an `image` is then refused, and the machine needs Docker.
+Commands run with or without a container, as before 0.8. To allow only containers, create the key with `--containers-only`, or start the agent of a machine with `synapse agent --containers-only`. Both are off by default. A command without an `image` is then refused, and the machine needs Docker.
 
 ## Project folders
 
