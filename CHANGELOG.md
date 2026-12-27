@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.1 — 2026-12-27
+
+### Bug Fixes
+- **project:** leave files with application credentials out (#41) (#42)
+
+### Chores
+- **platform:** remove platform.toml (#39) (#40)
+
 ## v0.8.0 — 2026-12-27
 
 ### Features
