@@ -34,7 +34,6 @@ a { color: inherit; }
 """
 
 STYLE_HASH = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
-SITE = "https://app.synapsecloud.dev"
 
 
 def sign_in(
@@ -55,23 +54,20 @@ def sign_in(
 
     content = f"""
 <h1>Connect {escape(application)} to your Synapse cluster</h1>
-<p>Sign in with the email and password of your cluster. Then you go back to <strong>{escape(host)}</strong>.</p>
+<p>Enter the admin token of your cluster. Then you go back to <strong>{escape(host)}</strong>.</p>
 <p class="note"><strong>{escape(application)}</strong> will be able to run commands on your machines without a
 sandbox, read results and manage or remove machines. Continue only if you started this.</p>
 {local}
 {f'<p class="error" role="alert">{escape(error)}</p>' if error else ""}
 <form method="post" action="/authorize">
 {hidden}
-<label>Email <input type="email" name="email" autocomplete="username" maxlength="320" required autofocus></label>
-<label>Password <input type="password" name="password" autocomplete="current-password" maxlength="1024"
-required></label>
+<label>Admin token <input type="password" name="token" autocomplete="off" maxlength="512" required
+autofocus></label>
 <button class="main" name="action" value="allow">Sign in and allow</button>
 <button name="action" value="cancel" formnovalidate>Cancel</button>
 </form>
-<p class="soft">Access ends after 7 days, when you disconnect, or when you change your password.
-{escape(application)} never receives the password.</p>
-<p class="soft"><a href="{SITE}/privacy">Privacy</a> · <a href="{SITE}/terms">Terms</a> ·
-<a href="{SITE}">Synapse</a></p>"""
+<p class="soft">This server uses the token once, to open a session of 7 days, and does not keep it.
+{escape(application)} never receives it.</p>"""
 
     return _page("Sign in to Synapse", content, status, f"{parts.scheme}://{parts.netloc}")
 

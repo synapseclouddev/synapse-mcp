@@ -17,7 +17,7 @@ Ask in plain language, such as "run the tests on my Linux machine". The assistan
 - **For assistants and for code:** 18 MCP tools and an asynchronous, typed Python client.
 
 > [!TIP]
-> In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and sign in. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
+> In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and continue with your Synapse Cloud account. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
 
 > [!WARNING]
 > Commands run on your machines **without a sandbox**, with the permissions of the user that started each agent. Whoever controls the assistant controls those machines. Keep the approval of tool calls on, and read [Security](#security) first.
@@ -36,7 +36,13 @@ Sign in once, with the email and password of the cluster:
 uvx synapsecloud-mcp login
 ```
 
-It signs in to `https://server.synapsecloud.dev`. For another server, add its address: `login http://127.0.0.1:7878`. To paste an admin token in place of the password, add `--token`; the prompt does not show it.
+It signs in to `https://server.synapsecloud.dev`. For a server of your own, add its address, and add `--token` to paste the admin token of the cluster in place of a password. It needs no account and the prompt does not show the token:
+
+```bash
+uvx synapsecloud-mcp login http://127.0.0.1:7878 --token
+```
+
+This also works with the server that the Synapse application runs on your computer: its **This machine** screen copies the admin token.
 
 The token and the address of its server go to the keychain of your system, or without one to `~/.config/synapse-mcp/credentials.json`, which only you can read. A session lasts 7 days: then sign in again and restart the assistant. `uvx synapsecloud-mcp logout` ends the session and deletes the token.
 
@@ -229,30 +235,46 @@ It has no TLS. To reach it from another machine, put a reverse proxy with TLS in
 
 ## Hosted server with OAuth
 
-`https://mcp.synapsecloud.dev/mcp` runs this transport. Each person signs in with the account of their cluster and reaches only that cluster:
+`https://mcp.synapsecloud.dev/mcp` runs this transport for Synapse Cloud. Each person agrees once in the [dashboard](https://app.synapsecloud.dev), where they are usually signed in already, and reaches only their own cluster.
+
+You can run it for a Synapse server of your own, 0.12.0 or newer:
 
 ```bash
-SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com uvx synapsecloud-mcp --transport oauth
+export SYNAPSE_URL=https://synapse.example.com
+export SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com
+
+uvx synapsecloud-mcp --transport oauth
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SYNAPSE_MCP_PUBLIC_URL` | required | Public `https` address, without a path. The endpoint is this address and `/mcp` |
-| `SYNAPSE_URL` | `https://server.synapsecloud.dev` | The Synapse server where people have their clusters |
+| `SYNAPSE_URL` | `https://server.synapsecloud.dev` | The Synapse server where people have their clusters. `http` only on the same machine or a private network |
+| `SYNAPSE_MCP_DASHBOARD` | see below | Address of the dashboard where people sign in |
 | `SYNAPSE_MCP_CLIENTS` | Claude and Claude Code | Client ID Metadata Documents of the applications that may ask for access, separated by commas |
 | `SYNAPSE_MCP_HOST`, `SYNAPSE_MCP_PORT` | `127.0.0.1`, `8765` | Address to bind |
 
+How people sign in depends on the dashboard:
+
+| Your server | Set | What people see |
+|---|---|---|
+| Synapse Cloud | nothing | `https://app.synapsecloud.dev` and one button |
+| Yours, with a [dashboard](https://github.com/synapseclouddev/synapse-cloud) | `SYNAPSE_MCP_DASHBOARD` here, and `SYNAPSE_MCP` with the public address of this server in the dashboard | Your dashboard and one button |
+| Yours, without a dashboard | nothing | A page of this server that asks for the admin token of the cluster |
+
+The page without a dashboard uses the token once, to open a session, and does not store it. The cluster needs an owner: `synapse token --email` gives it one.
+
 - It is an OAuth 2.1 server: authorization code with PKCE `S256`, exact redirect addresses, resource indicators and no client registration.
-- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person signs in again.
-- Sign in attempts are limited by address and by email.
-- Grants live in the memory of one process and only digests of tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
+- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person connects again.
+- A request to connect can only be finished in the browser that started it, within 15 minutes, and after a click. Attempts are limited by address.
+- Grants live in the memory of one process and only digests of its tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
 - It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
 - It needs a proxy with TLS in front, which must add the address of the person to the end of `X-Forwarded-For`. The [`Dockerfile`](https://github.com/synapseclouddev/synapse-mcp/blob/main/Dockerfile) runs it.
 
 ## Security
 
 - **Both tokens give shell access to your machines.** Treat `SYNAPSE_MCP_TOKEN` as you treat the admin token.
-- **Passwords never pass through a tool.** Tokens are never logged or returned by one, except the join token when you set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1`.
+- **Passwords never pass through a tool**, and the server with OAuth never asks for one. Tokens are never logged or returned by one, except the join token when you set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1`.
 - **Tokens come from your login or the environment**, not from arguments, and redirects are not followed.
 - **A stored token only goes to the server it was stored with.** `SYNAPSE_TOKEN` goes to `SYNAPSE_URL`, or to the hosted server without it: set both for a server of your own.
 - **At an `http://` address the token can be read on the network.** Use `https://`, a VPN or the same machine.

@@ -26,7 +26,8 @@ CLAUDE, CLAUDE_CODE = CLIENTS
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 VERIFIER = "v" * 50
 CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
-PASSWORD = "correct horse battery"
+DASHBOARD = "https://app.example.com"
+ADMIN = "syn_admin_"
 LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 
@@ -63,20 +64,42 @@ class Synapse:
     def __init__(self) -> None:
         self.sessions: dict[str, str] = {}
         self.ended: list[str] = []
-        self.logins: list[httpx2.Request] = []
+        self.offers: dict[str, tuple[str, str]] = {}
+        self.calls: list[httpx2.Request] = []
         self.count = 0
+        self.failure = 0
+
+    def share(self, email: str, secret_sha256: str) -> str:
+        code = f"offer-{len(self.calls)}-{len(self.offers)}-{email}"
+        self.offers[code] = (email, secret_sha256)
+
+        return code
 
     def answer(self, request: httpx2.Request) -> httpx2.Response:
-        if request.url.path == "/v1/sessions":
-            self.logins.append(request)
-            body = json.loads(request.content)
+        self.calls.append(request)
 
-            if body["password"] != PASSWORD:
-                return httpx2.Response(401, text=f"wrong {body['password']}")
+        if self.failure:
+            return httpx2.Response(self.failure, text="broken")
+
+        body = json.loads(request.content or "null")
+
+        if request.url.path == "/v1/sessions/share":
+            owner = request.headers["authorization"].removeprefix(f"Bearer {ADMIN}")
+
+            if "@" not in owner:
+                return httpx2.Response(401, text=f"no cluster with {owner}")
+
+            return httpx2.Response(200, json={"code": self.share(owner, body["secret_sha256"])})
+
+        if request.url.path == "/v1/sessions/claim":
+            email, digest = self.offers.pop(body["code"], ("", ""))
+
+            if digest != hashlib.sha256(body["secret"].encode()).hexdigest():
+                return httpx2.Response(401, text=f"wrong {body['secret']}")
 
             self.count += 1
-            session = f"syn_session_{self.count:064}"
-            self.sessions[session] = body["email"]
+            session = f"syn_session_app_{self.count:064}"
+            self.sessions[session] = email
 
             return httpx2.Response(200, json={"token": session, "expires_secs": 604800})
 
@@ -102,12 +125,33 @@ class Service:
         self.http = client
         self.synapse = synapse
 
-    def allow(
-        self, email: str = "ana@example.com", password: str = PASSWORD, origin: str = ISSUER, **changes: str
+    def allow(self, email: str = "ana@example.com", **changes: str) -> httpx2.Response:
+        """Agrees as a person does: in the dashboard, or with the token of the cluster where there is none."""
+        page = self.http.get("/authorize", params={**ASK, **changes})
+
+        if page.status_code == 200:
+            return self.enter(ADMIN + email, **changes)
+
+        if not page.headers.get("location", "").startswith(DASHBOARD):
+            return page
+
+        request = answer(page)["request"]
+        secret = self.http.get(f"/connect/{request}").json()["secret_sha256"]
+
+        return self.back(request, self.synapse.share(email, secret))
+
+    def enter(
+        self, token: str, origin: str = ISSUER, action: str = "allow", **changes: str
     ) -> httpx2.Response:
-        form = {**ASK, "email": email, "password": password, "action": "allow", **changes}
+        form = {**ASK, "token": token, "action": action, **changes}
 
         return self.http.post("/authorize", data=form, headers={"Origin": origin})
+
+    def start(self, **headers: str) -> str:
+        return answer(self.http.get("/authorize", params=ASK, headers=headers))["request"]
+
+    def back(self, request: str, code: str = "") -> httpx2.Response:
+        return self.http.get("/connected", params={"request": request, "code": code})
 
     def code(self, email: str = "ana@example.com", **changes: str) -> str:
         return answer(self.allow(email, **changes))["code"]
@@ -162,17 +206,32 @@ def documents(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(200, json=DOCUMENTS[str(request.url)])
 
 
-@pytest.fixture
-def service() -> Iterator[Service]:
+def serve(dashboard: str) -> Iterator[Service]:
     synapse = Synapse()
     app = create_app(
-        OAuthConfig("https://synapse.test", ISSUER),
+        OAuthConfig("https://synapse.test", ISSUER, dashboard),
         httpx2.MockTransport(synapse.answer),
         httpx2.MockTransport(documents),
     )
 
     with TestClient(app, base_url=ISSUER, follow_redirects=False, client=("10.0.0.2", 1)) as client:
         yield Service(client, synapse)
+
+
+@pytest.fixture(params=[DASHBOARD, ""], ids=["dashboard", "token"])
+def service(request: pytest.FixtureRequest) -> Iterator[Service]:
+    yield from serve(request.param)
+
+
+@pytest.fixture
+def cloud() -> Iterator[Service]:
+    yield from serve(DASHBOARD)
+
+
+@pytest.fixture
+def alone() -> Iterator[Service]:
+    """A server without a dashboard."""
+    yield from serve("")
 
 
 def test_a_person_connects_and_reaches_the_cluster(service: Service) -> None:
@@ -248,8 +307,8 @@ def test_each_person_reaches_only_their_cluster_at_the_same_time(service: Servic
     assert machines == turns
 
 
-def test_the_page_names_who_asks_and_cannot_be_framed(service: Service) -> None:
-    response = service.http.get("/authorize", params=ASK)
+def test_the_token_page_names_who_asks_and_cannot_be_framed(alone: Service) -> None:
+    response = alone.http.get("/authorize", params=ASK)
     policy = response.headers["content-security-policy"]
     text = unescape(response.text)
 
@@ -257,10 +316,88 @@ def test_the_page_names_who_asks_and_cannot_be_framed(service: Service) -> None:
     assert "Connect Claude to your Synapse cluster" in text
     assert "<strong>claude.ai</strong>" in text
     assert "without a\nsandbox" in text
+    assert "synapsecloud.dev" not in text
     assert "frame-ancestors 'none'" in policy
     assert "form-action 'self' https://claude.ai;" in policy
     assert "st&<te" not in response.text
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_the_dashboard_signs_people_in(cloud: Service) -> None:
+    left = cloud.http.get("/authorize", params=ASK)
+    request = answer(left)["request"]
+    cookie = left.headers["set-cookie"]
+    details = cloud.http.get(f"/connect/{request}")
+
+    assert left.headers["location"] == f"{DASHBOARD}/dashboard/connect?request={request}"
+    assert cookie.startswith(f"__Host-synapse-{request}=")
+    assert all(part in cookie for part in ("HttpOnly", "Secure", "SameSite=lax", "Path=/"))
+    assert details.json().keys() == {"application", "returns_to", "secret_sha256"}
+    assert (details.json()["application"], details.json()["returns_to"]) == ("Claude", "claude.ai")
+    assert "access-control-allow-origin" not in details.headers
+    assert not cloud.synapse.calls
+
+
+def test_no_password_or_token_is_asked_where_there_is_a_dashboard(cloud: Service) -> None:
+    assert cloud.enter(f"{ADMIN}ana@example.com").status_code == 405
+    assert not cloud.synapse.calls
+
+
+def test_only_the_browser_that_left_can_come_back(cloud: Service) -> None:
+    request = cloud.start()
+    secret = cloud.http.get(f"/connect/{request}").json()["secret_sha256"]
+    code = cloud.synapse.share("ana@example.com", secret)
+    cookies = dict(cloud.http.cookies)
+
+    cloud.http.cookies.clear()
+
+    assert cloud.back(request, code).status_code == 400
+
+    cloud.http.cookies.set(f"__Host-synapse-{request}", "guess")
+
+    assert cloud.back(request, code).status_code == 400
+    assert not cloud.synapse.calls
+
+    cloud.http.cookies.clear()
+    cloud.http.cookies.update(cookies)
+
+    assert "code" in answer(cloud.back(request, code))
+
+
+def test_a_request_is_answered_once(cloud: Service) -> None:
+    request = cloud.start()
+
+    assert answer(cloud.back(request))["error"] == "access_denied"
+    assert cloud.back(request).status_code == 400
+    assert cloud.http.get(f"/connect/{request}").status_code == 404
+    assert not cloud.synapse.calls
+
+
+def test_a_code_of_another_request_is_refused(cloud: Service) -> None:
+    first, second = cloud.start(), cloud.start()
+    secret = cloud.http.get(f"/connect/{first}").json()["secret_sha256"]
+    code = cloud.synapse.share("eva@example.com", secret)
+
+    assert answer(cloud.back(second, code))["error"] == "access_denied"
+    assert not cloud.synapse.sessions
+
+
+def test_a_request_is_forgotten(cloud: Service, monkeypatch: pytest.MonkeyPatch) -> None:
+    request, clock = cloud.start(), time.time()
+    monkeypatch.setattr("time.time", lambda: clock + 901)
+
+    assert cloud.http.get(f"/connect/{request}").status_code == 404
+    assert cloud.back(request, "code").status_code == 400
+
+
+def test_limits_the_requests_of_an_address(cloud: Service) -> None:
+    def start(address: str) -> int:
+        return cloud.http.get(
+            "/authorize", params=ASK, headers={"X-Forwarded-For": f"1.1.1.1, {address}"}
+        ).status_code
+
+    assert [start("8.8.8.8") for _ in range(61)] == [303] * 60 + [429]
+    assert start("8.8.4.4") == 303
 
 
 @pytest.mark.parametrize(
@@ -285,7 +422,7 @@ def test_never_redirects_to_an_unknown_address(service: Service, changes: dict[s
         assert response.status_code == 400
         assert "location" not in response.headers
 
-    assert not service.synapse.logins
+    assert not service.synapse.calls
 
 
 @pytest.mark.parametrize(
@@ -308,7 +445,7 @@ def test_refuses_a_weak_request_before_asking_for_a_password(
         assert answer(response)["error"] == error
         assert answer(response)["iss"] == ISSUER
 
-    assert not service.synapse.logins
+    assert not service.synapse.calls
 
 
 def test_refuses_a_repeated_parameter(service: Service) -> None:
@@ -319,33 +456,62 @@ def test_refuses_a_repeated_parameter(service: Service) -> None:
 
 def test_a_native_application_picks_its_port(service: Service) -> None:
     changes = {"client_id": CLAUDE_CODE, "redirect_uri": "http://localhost:3118/callback"}
-    page = service.http.get("/authorize", params={**ASK, **changes})
-
-    assert "a program on this computer" in page.text
-
     code = service.code(**changes)
 
     assert service.exchange(code, **changes).status_code == 200
 
 
+def test_the_token_page_warns_about_programs_of_this_computer(alone: Service) -> None:
+    changes = {"client_id": CLAUDE_CODE, "redirect_uri": "http://localhost:3118/callback"}
+
+    assert "a program on this computer" in alone.http.get("/authorize", params={**ASK, **changes}).text
+
+
 @pytest.mark.parametrize("origin", ["https://evil.example", "null", ""])
-def test_only_its_own_page_can_send_the_form(service: Service, origin: str) -> None:
-    assert service.allow(origin=origin).status_code == 403
-    assert not service.synapse.logins
+def test_only_its_own_page_can_send_the_form(alone: Service, origin: str) -> None:
+    assert alone.enter(f"{ADMIN}ana@example.com", origin).status_code == 403
+    assert not alone.synapse.calls
 
 
-def test_a_person_can_say_no(service: Service) -> None:
-    assert answer(service.allow(action="cancel"))["error"] == "access_denied"
-    assert not service.synapse.logins
+def test_a_person_can_say_no(alone: Service) -> None:
+    assert answer(alone.enter("", action="cancel"))["error"] == "access_denied"
+    assert not alone.synapse.calls
 
 
-def test_a_wrong_password_says_nothing_more(service: Service, caplog: pytest.LogCaptureFixture) -> None:
+def test_the_token_of_the_cluster_is_used_once_and_not_kept(alone: Service) -> None:
+    alone.machine(alone.tokens()["access_token"])
+    paths = [
+        request.url.path
+        for request in alone.synapse.calls
+        if request.headers.get("authorization") == f"Bearer {ADMIN}ana@example.com"
+    ]
+
+    assert paths == ["/v1/sessions/share"]
+
+
+@pytest.mark.parametrize("token", ["", "syn_join_" + "a" * 64, "with space", "caf\u00e9"])
+def test_refuses_what_cannot_be_the_token_of_a_cluster(alone: Service, token: str) -> None:
+    assert alone.enter(token).status_code == 400
+    assert not alone.synapse.calls
+
+
+def test_a_wrong_token_says_nothing_more(alone: Service, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
-    response = service.allow(password="not the password")
+    response = alone.enter("syn_admin_wrong")
 
     assert response.status_code == 401
-    assert "Wrong email or password." in response.text
-    assert "not the password" not in response.text + caplog.text
+    assert "no cluster with this token" in response.text
+    assert "syn_admin_wrong" not in response.text + caplog.text
+
+
+@pytest.mark.parametrize(("status", "text"), [(404, "0.12.0"), (409, "no owner"), (500, "Try again later")])
+def test_says_why_a_server_cannot_open_a_session(alone: Service, status: int, text: str) -> None:
+    alone.synapse.failure = status
+
+    response = alone.enter(f"{ADMIN}ana@example.com")
+
+    assert response.status_code >= 400
+    assert text in response.text
 
 
 def test_the_logs_have_no_secret(service: Service, caplog: pytest.LogCaptureFixture) -> None:
@@ -358,37 +524,22 @@ def test_the_logs_have_no_secret(service: Service, caplog: pytest.LogCaptureFixt
 
     assert "a refresh token was used twice" in caplog.text
 
-    for secret in (PASSWORD, "ana@example.com", code, *tokens.values(), "syn_session_"):
+    for secret in (ADMIN, "ana@example.com", code, *tokens.values(), "syn_session_"):
         if isinstance(secret, str) and secret not in ("Bearer", "synapse"):
             assert secret not in caplog.text
 
 
-def test_limits_the_attempts_on_an_email(service: Service) -> None:
-    for number in range(10):
-        response = service.http.post(
+def test_limits_the_attempts_of_an_address(alone: Service) -> None:
+    def attempt(forwarded: str) -> int:
+        return alone.http.post(
             "/authorize",
-            data={**ASK, "email": "ana@example.com", "password": "no", "action": "allow"},
-            headers={"Origin": ISSUER, "X-Forwarded-For": f"8.8.{number}.8"},
-        )
-
-        assert response.status_code == 401
-
-    assert service.allow("Ana@example.com ").status_code == 429
-    assert len(service.synapse.logins) == 10
-    assert service.allow("eva@example.com").status_code == 303
-
-
-def test_limits_the_attempts_of_an_address(service: Service) -> None:
-    def attempt(number: int, forwarded: str) -> int:
-        return service.http.post(
-            "/authorize",
-            data={**ASK, "email": f"p{number}@example.com", "password": "no", "action": "allow"},
+            data={**ASK, "token": "syn_admin_wrong", "action": "allow"},
             headers={"Origin": ISSUER, "X-Forwarded-For": forwarded},
         ).status_code
 
-    assert [attempt(number, f"9.9.9.{number}, 8.8.8.8") for number in range(21)] == [401] * 20 + [429]
-    assert attempt(30, "8.8.4.4") == 401
-    assert service.synapse.logins[0].headers["x-synapse-visitor"] == "8.8.8.8"
+    assert [attempt(f"9.9.9.{number}, 8.8.8.8") for number in range(21)] == [401] * 20 + [429]
+    assert attempt("8.8.4.4") == 401
+    assert len(alone.synapse.calls) == 21
 
 
 @pytest.mark.parametrize(
@@ -594,6 +745,8 @@ def test_attempts_come_back_and_an_ipv6_network_is_one() -> None:
         {"SYNAPSE_MCP_PUBLIC_URL": "http://mcp.example.com"},
         {"SYNAPSE_MCP_PUBLIC_URL": f"{ISSUER}/path"},
         {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_URL": "http://server.example.com"},
+        {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_URL": "http://8.8.8.8:7878"},
+        {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_MCP_DASHBOARD": "http://app.example.com"},
         {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_TOKEN": "syn_admin_x"},
         {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_MCP_TOKEN": "x" * 40},
         {"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_MCP_FILES": "files"},
@@ -609,3 +762,23 @@ def test_reads_the_public_address() -> None:
     config = read_oauth_config({"SYNAPSE_MCP_PUBLIC_URL": f"{ISSUER}/"}, "127.0.0.1")
 
     assert (config.issuer, config.resource, config.clients) == (ISSUER, RESOURCE, CLIENTS)
+
+
+@pytest.mark.parametrize(
+    ("env", "url", "dashboard"),
+    [
+        ({}, "https://server.synapsecloud.dev", "https://app.synapsecloud.dev"),
+        ({"SYNAPSE_URL": "https://synapse.example.com"}, "https://synapse.example.com", ""),
+        (
+            {"SYNAPSE_URL": "https://synapse.example.com", "SYNAPSE_MCP_DASHBOARD": f"{DASHBOARD}/"},
+            "https://synapse.example.com",
+            DASHBOARD,
+        ),
+        ({"SYNAPSE_URL": "http://synapse:7878"}, "http://synapse:7878", ""),
+        ({"SYNAPSE_URL": "http://192.168.0.10:7878"}, "http://192.168.0.10:7878", ""),
+    ],
+)
+def test_the_cloud_is_only_a_default(env: dict[str, str], url: str, dashboard: str) -> None:
+    config = read_oauth_config({"SYNAPSE_MCP_PUBLIC_URL": ISSUER, **env})
+
+    assert (config.url, config.dashboard) == (url, dashboard)
