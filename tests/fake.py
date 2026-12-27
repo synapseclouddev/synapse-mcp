@@ -7,6 +7,7 @@ import httpx2
 
 TOKEN = "syn_admin_" + "a" * 64
 SESSION = "syn_session_" + "b" * 64
+KEY = "syn_key_" + "d" * 64
 LOG = "hello\n"
 NODE_KEY = "0123456789ab"
 JOIN = "syn_join_" + "c" * 64
@@ -43,6 +44,7 @@ class FakeSynapse:
         self.projects: dict[str, list[dict[str, Any]]] = {}
         self.cancelled: list[str] = []
         self.limit = 64
+        self.application: dict[str, Any] = {}
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.answer)
@@ -61,7 +63,11 @@ class FakeSynapse:
         if request.url.path == "/v1/sessions":
             return httpx2.Response(200, json={"token": SESSION, "expires_secs": 604800})
 
-        if request.headers.get("authorization") not in (f"Bearer {TOKEN}", f"Bearer {SESSION}"):
+        if request.headers.get("authorization") not in (
+            f"Bearer {TOKEN}",
+            f"Bearer {SESSION}",
+            f"Bearer {KEY}",
+        ):
             return httpx2.Response(401, text="unauthorized")
 
         path = request.url.raw_path.decode().partition("?")[0]
@@ -69,7 +75,9 @@ class FakeSynapse:
 
         match request.method, parts:
             case "GET", ["cluster"]:
-                return httpx2.Response(200, json={**CLUSTER, "max_upload_bytes": self.limit})
+                return httpx2.Response(
+                    200, json={**CLUSTER, "max_upload_bytes": self.limit, **self.application}
+                )
 
             case "POST", ["nodes", key, "drain" | "resume" as action] if key == NODE_KEY:
                 self.drained[key] = action == "drain"

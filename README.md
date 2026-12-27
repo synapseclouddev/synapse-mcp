@@ -111,11 +111,25 @@ Each name is an object and an action. The tools that send work take the same arg
 | `nodes_drain`, `nodes_resume` | Stops and restarts new work on a machine | Write |
 | `nodes_install` | Installs a missing tool, such as Go, on a machine that allows it | Destructive |
 | `nodes_revoke` | Removes a machine for good | Destructive |
-| `cluster_get` | Address, owner, use and limits of the cluster | Read only |
+| `cluster_get` | Address, owner, use and limits of the cluster and of the key | Read only |
 
 The hosted server has all of them except `tasks_save` and `jobs_save`, because it has no directory of yours.
 
 The marks are hints: the assistant decides whether to ask you before a call.
+
+## Limits for an assistant
+
+A key of an application limits what one assistant can do: the time, CPU and memory of a task, the tasks at once and the CPU time of a day. It reads only its own work, and it cannot manage machines. Create one with the [Synapse CLI](https://github.com/synapseclouddev/synapse/blob/master/docs/cli-reference.md#synapse-key), from server release 0.16, and use it as `SYNAPSE_TOKEN`:
+
+```bash
+synapse key create --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 my-assistant
+```
+
+`cluster_get` shows the limits of the key and its use today. The owner sees what each application ran with `jobs_list` and its `application`.
+
+The hosted server also takes a key where it asks for a token.
+
+Commands run with or without a container. To allow only containers, create the key with `--containers-only`, or start the agent of a machine with `synapse agent --containers-only`. Both are off by default. A command without an `image` is then refused, and the machine needs Docker.
 
 ## Project folders
 
@@ -267,7 +281,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | Variable | Default | Meaning |
 |---|---|---|
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | Address of the Synapse server for `SYNAPSE_TOKEN`. With a login, it must be empty or the address of the login |
-| `SYNAPSE_TOKEN` | the login | Admin token, or a session token of the owner. Replaces the login |
+| `SYNAPSE_TOKEN` | the login | [Key of an application](#limits-for-an-assistant), admin token, or a session token of the owner. Replaces the login |
 | `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `nodes_add` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 | `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |

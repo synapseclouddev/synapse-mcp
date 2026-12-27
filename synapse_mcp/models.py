@@ -85,7 +85,10 @@ class Stage(Placement):
         le=1000,
         description="Copies of the stage. Each gets SYNAPSE_SHARD, from 1, and SYNAPSE_SHARDS",
     )
-    image: str | None = Field(default=None, description="Container image. Needs a machine with Docker")
+    image: str | None = Field(
+        default=None,
+        description="Container image. Needs a machine with Docker. A key or a machine can accept only stages with one",
+    )
     shell: Literal["sh", "cmd"] = Field(default="sh", description="cmd runs only on Windows machines")
     env: dict[str, str] = Field(default={}, description="Environment variables of the command")
     timeout_secs: int = Field(default=3600, ge=1, description="The stage is killed after this time")

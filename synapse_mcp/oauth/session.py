@@ -5,6 +5,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 
 from synapse_mcp.client import Client
 from synapse_mcp.cluster import Cluster
+from synapse_mcp.config import KEY_PREFIX
 from synapse_mcp.errors import ServerError
 from synapse_mcp.oauth.grants import Grants
 from synapse_mcp.oauth.limits import Attempts
@@ -22,6 +23,12 @@ class SessionClient(Client):
 
         self._grants = grants
         self._calls = Attempts(CALLS, CALLS_WINDOW)
+
+    def application(self) -> str:
+        token = get_access_token()
+        session = self._grants.session(token.subject) if token else None
+
+        return session if session and session.startswith(KEY_PREFIX) else ""
 
     async def _send(self, method: str, path: str, limit: int, options: dict[str, Any]) -> tuple[int, bytes]:
         token = get_access_token()

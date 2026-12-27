@@ -11,7 +11,8 @@ INSTRUCTIONS = """\
 Runs work on the machines of a Synapse cluster, which belong to the user.
 
 Commands run without a sandbox, with the permissions of the user of each machine. Show the user the exact \
-command and the machines it may reach before you send it. WebAssembly tasks run in a sandbox without network.
+command and the machines it may reach before you send it. When the cluster says that commands run only in \
+a container, name an image with the tools of the work. WebAssembly tasks run in a sandbox without network.
 
 Start with nodes_list. A run that is not finished when the tool returns goes on: read it with jobs_get or \
 workflows_get, and never send it again to check it. jobs_cancel and workflows_cancel stop it.

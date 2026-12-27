@@ -22,7 +22,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
         `installs` has the state and log of the tools asked with nodes_install.
 
-        Commands run only where shell is true. A drained machine takes no new work.
+        Commands run only where shell is true, and in containers only where the label docker is. A drained machine takes no new work.
         """
         nodes = await cluster.nodes()
 
@@ -45,11 +45,17 @@ def register(server: MCPServer, cluster: Cluster) -> None:
         ] = None,
         search: Annotated[str | None, Field(description="Part of the job id")] = None,
         node: Annotated[str | None, Field(description="Name of a machine that ran a task of the job")] = None,
+        application: Annotated[
+            str | None,
+            Field(description="Name of the application that sent the job. With its key, always its own"),
+        ] = None,
         limit: Annotated[int, Field(ge=1, le=100, description="Jobs in one page")] = 20,
         cursor: Annotated[str | None, Field(description="next_cursor of the page before")] = None,
     ) -> dict[str, Any]:
         """List the jobs that the server still holds, newest first."""
-        page = await cluster.jobs(status=status, search=search, node=node, limit=limit, cursor=cursor)
+        page = await cluster.jobs(
+            status=status, search=search, node=node, application=application, limit=limit, cursor=cursor
+        )
 
         return dict(page)
 

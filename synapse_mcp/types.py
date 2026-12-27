@@ -20,6 +20,7 @@ class Node(TypedDict):
     key: str
     taints: NotRequired[list[str]]
     on_battery: NotRequired[bool]
+    containers_only: NotRequired[bool]
     usage: NotRequired[dict[str, Any]]
     history: NotRequired[list[dict[str, Any]]]
     reputation: NotRequired[list[dict[str, Any]]]
@@ -39,6 +40,7 @@ class ClusterDetails(TypedDict):
     max_storage_bytes: int
     max_upload_bytes: int
     retention_secs: int
+    application: NotRequired[dict[str, Any]]
 
 
 class MachineGuide(TypedDict):
@@ -75,6 +77,7 @@ class Task(TypedDict):
 class TaskDetail(Task):
     events: list[dict[str, Any]]
     nodes: list[dict[str, Any]]
+    held: NotRequired[str | None]
 
 
 class LogChunk(TypedDict):
@@ -129,6 +132,7 @@ class JobSummary(TypedDict):
     created_ms: int
     started_ms: int | None
     finished_ms: int | None
+    application: NotRequired[str]
 
 
 class JobPage(TypedDict):
@@ -167,3 +171,4 @@ class WorkflowSummary(TypedDict):
     finished_ms: int | None
     stages: int
     settled: int
+    application: NotRequired[str]

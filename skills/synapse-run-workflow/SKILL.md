@@ -7,7 +7,7 @@ description: Runs several commands or container steps that depend on each other 
 
 1. Call `nodes_list` to see the systems and labels that exist.
 2. Write the stages. Those without `needs` start at the same time.
-3. Commands have no sandbox. Show the user every command and the machines it may reach, and wait for a yes.
+3. Commands have no sandbox. When the cluster says that they run only in a container, give each stage an `image` that has its tools. Show the user every command and the machines it may reach, and wait for a yes.
 4. Call `workflows_run` once and keep its `id`.
 5. Follow it with `workflows_get` and `wait_secs: 30` until `finished` is true.
 6. For the log of a stage, take its `job_id`, read the tasks with `jobs_get`, then call `tasks_log`.

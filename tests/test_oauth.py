@@ -19,6 +19,7 @@ from synapse_mcp.errors import ConfigError
 from synapse_mcp.oauth.app import create_app
 from synapse_mcp.oauth.clients import Clients, allows_redirect, read_document, safe_redirect
 from synapse_mcp.oauth.limits import Attempts, network
+from tests.fake import KEY
 
 ISSUER = "https://mcp.example.com"
 RESOURCE = f"{ISSUER}/mcp"
@@ -113,6 +114,9 @@ class Synapse:
             del self.sessions[session]
 
             return httpx2.Response(200)
+
+        if request.url.path == "/v1/cluster" and session.startswith("syn_key_"):
+            return httpx2.Response(200, json={"id": "abc", "application": {"name": "ci", "rules": {}}})
 
         if request.url.path == "/v1/cluster":
             return httpx2.Response(409, text=f"no {session}")
@@ -636,6 +640,25 @@ def test_revocation_ends_the_session(service: Service, kind: str) -> None:
     assert len(service.synapse.ended) == 1
     assert service.rpc(tokens["access_token"]).status_code == 401
     assert service.refresh(tokens["refresh_token"]).json()["error"] == "invalid_grant"
+
+
+def test_the_key_of_an_application_is_its_own_session(alone: Service) -> None:
+    alone.synapse.sessions[KEY] = "ci"
+    back = alone.enter(KEY)
+    tokens = alone.exchange(answer(back)["code"]).json()
+
+    assert KEY not in back.headers["location"] + json.dumps(tokens)
+    assert alone.machine(tokens["access_token"]) == "ci"
+    assert (
+        alone.call(tokens["access_token"], "cluster_get")["structuredContent"]["application"]["name"] == "ci"
+    )
+
+    form = {"token": tokens["refresh_token"], "client_id": CLAUDE}
+
+    assert alone.http.post("/revoke", data=form).status_code == 200
+    assert not alone.synapse.ended
+    assert alone.rpc(tokens["access_token"]).status_code == 401
+    assert alone.enter(KEY.replace("d", "e")).status_code == 401
 
 
 def test_a_session_ended_on_the_server_ends_the_access(service: Service) -> None:
