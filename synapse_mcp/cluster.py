@@ -49,6 +49,7 @@ CONFLICT = 409
 MAX_PARTS = 100
 MAX_REPORT = 16 << 20
 FAILURES_SHOWN = 20
+OUTPUTS_SHOWN = 50
 NODE_KEY = r"^[0-9a-f]{12,64}$"
 JOIN_PLACEHOLDER = "<JOIN_TOKEN>"
 INSTALL_AGENT = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli"
@@ -478,7 +479,19 @@ class Cluster:
         return await self.job(job_id)
 
     async def output(self, task_id: int, name: str, *, max_bytes: int = MAX_FILE) -> bytes:
-        return await self._client.output(task_id, name, max_bytes)
+        """One output file of a task. When it is missing, the error names the ones the task has."""
+        try:
+            return await self._client.output(task_id, name, max_bytes)
+
+        except ServerError as error:
+            if error.status != 404:
+                raise
+
+            names = (await self.task(task_id))["outputs"]
+            has = ", ".join(names[:OUTPUTS_SHOWN]) or "no outputs"
+            more = f" and {len(names) - OUTPUTS_SHOWN} more" if len(names) > OUTPUTS_SHOWN else ""
+
+            raise ServerError(404, f"{error.reason}. Task {task_id} has: {has}{more}") from None
 
     async def run_workflow(
         self,

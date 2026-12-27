@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.0 — 2026-12-27
+
+### Breaking Changes
+- connect with the dashboard in place of a password page (#11) (#16)
+- remove the password commands and methods (#10)
+
+### Features
+- hosted server with oauth sign in (#5) (#7)
+
+### Bug Fixes
+- **plugin:** remove setup steps, commands and variables from the plugin (#18) (#19)
+
+### Chores
+- **release:** 0.3.0
+
+### Reverts
+- version 0.3.0, replaced by 0.4.0 (#11)
+
 ## v0.2.0 — 2026-12-27
 
 ### Features

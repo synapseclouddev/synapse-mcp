@@ -107,7 +107,7 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | `get_test_results` | Counts and failures of a test suite, joined from all its parts | Read only |
 | `get_task` | Events of a task, and what each machine lacks to run it | Read only |
 | `get_task_log` | Log of a command, also while it runs | Read only |
-| `get_task_output` | A result as text or base64, up to 1 MiB | Read only |
+| `get_task_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
 | `list_workflows`, `get_workflow` | Workflows and their stages | Read only |
 
 The hosted server has all of them except `save_task_output` and `save_job_outputs`, because it has no directory of yours.

@@ -18,7 +18,7 @@
     "workflow",
     "webassembly"
   ],
-  "icon": "./.claude-plugin/icon.png",
+  "icon": "./icon.png",
   "privacyPolicyUrl": "https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md",
   "mcpServers": {
     "synapse": {
