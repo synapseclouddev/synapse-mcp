@@ -52,3 +52,17 @@ jobs:
           curl --silent --fail http://127.0.0.1:8765/.well-known/oauth-protected-resource/mcp
           docker exec mcp sh -c 'test "$SYNAPSE_MCP_STATE" = /data && test -w /data'
           ! docker run --rm --env SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com --env SYNAPSE_TOKEN=x synapse-mcp:test
+
+      - name: Keeps its state in a new container
+        run: |
+          start() {
+            docker run --detach --name kept --publish 127.0.0.1:8766:8765 --volume mcp-state:/data \
+              --env SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com synapse-mcp:test
+            curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8766/
+          }
+
+          start
+          docker exec kept touch /data/kept
+          docker rm --force kept
+          start
+          docker exec kept sh -c 'test -f /data/kept && test -w /data'
