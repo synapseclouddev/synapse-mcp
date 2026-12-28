@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -129,8 +130,8 @@ async def test_waiting_reads_less_and_less(
     await call(server, "jobs_run", command="make")
     synapse.status = "running"
     monkeypatch.setattr("synapse_mcp.cluster.POLL_SECS", 1.0)
-    monkeypatch.setattr("synapse_mcp.cluster.time.monotonic", lambda: clock[0])
-    monkeypatch.setattr("synapse_mcp.cluster.anyio.sleep", sleep)
+    monkeypatch.setattr("synapse_mcp.cluster.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr("synapse_mcp.cluster.anyio", SimpleNamespace(sleep=sleep))
 
     cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
     job = await cluster.job(synapse.tasks[0]["job_id"], wait=20)
