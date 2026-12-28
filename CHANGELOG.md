@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.0 — 2026-12-28
+
+### Features
+- import pipelines with workflows_import (#44)
+
+### Chores
+- **platform:** restore platform.toml (#39) (#46)
+
 ## v0.8.1 — 2026-12-27
 
 ### Bug Fixes
