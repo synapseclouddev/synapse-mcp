@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from fnmatch import fnmatchcase
 from pathlib import PurePath, PurePosixPath
 
@@ -13,6 +14,7 @@ NAMES = (
 )  # fmt: skip
 SAMPLES = ("*.example", "*.sample", "*.template", "*.dist", "*.pub")
 FOLDERS = {".aws", ".ssh", ".gnupg", ".kube", ".docker", ".azure", ".gcloud"}
+NESTED = {(".config", "gcloud")}
 
 CONTENT = {
     "a private key": rb"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:\\r|\\n|\s)+[A-Za-z0-9+/=:, -]{24}",
@@ -35,7 +37,7 @@ def secret_name(path: str) -> bool:
     parts = PurePosixPath(path.lower()).parts
     name = parts[-1]
 
-    if any(part in FOLDERS for part in parts[:-1]):
+    if _credential_folders(parts[:-1]) or nested_folder(PurePosixPath(path)):
         return True
 
     if any(fnmatchcase(name, sample) for sample in SAMPLES):
@@ -46,7 +48,18 @@ def secret_name(path: str) -> bool:
 
 def secret_folder(path: PurePath) -> bool:
     """Whether this folder is, or is inside, one that holds credentials."""
-    return any(part.lower() in FOLDERS for part in path.parts)
+    return _credential_folders(path.parts) or nested_folder(path)
+
+
+def nested_folder(path: PurePath) -> bool:
+    """Whether the path goes through a folder of credentials that is known by its parent too."""
+    parts = [part.lower() for part in path.parts]
+
+    return any(pair in NESTED for pair in zip(parts, parts[1:], strict=False))
+
+
+def _credential_folders(parts: Sequence[str]) -> bool:
+    return any(part.lower() in FOLDERS for part in parts)
 
 
 def secret_content(content: bytes) -> str | None:

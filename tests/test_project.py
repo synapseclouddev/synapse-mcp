@@ -1,6 +1,6 @@
 import hashlib
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import httpx2
@@ -13,7 +13,7 @@ from synapse_mcp.config import read_config, read_oauth_config
 from synapse_mcp.errors import ConfigError, SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.project import scan
-from synapse_mcp.secrets import secret_content, secret_name
+from synapse_mcp.secrets import secret_content, secret_folder, secret_name
 from synapse_mcp.server import create_server
 from synapse_mcp.store import Store
 from tests.fake import TOKEN, FakeSynapse
@@ -107,6 +107,9 @@ async def test_secrets_stay_here_even_when_git_tracks_them(folder: Path) -> None
     [
         (".env.production", True),
         ("a/.ssh/config", True),
+        (".config/gcloud/settings.db", True),
+        ("home/.config/gcloud/settings.db", True),
+        ("src/gcloud/client.py", False),
         ("Server.PEM", True),
         ("infra/prod.tfvars", True),
         ("id_rsa.pub", False),
@@ -117,6 +120,31 @@ async def test_secrets_stay_here_even_when_git_tracks_them(folder: Path) -> None
 )
 async def test_names_of_secrets(path: str, secret: bool) -> None:
     assert secret_name(path) is secret
+
+
+@pytest.mark.parametrize(
+    ("path", "secret"),
+    [
+        ("/home/ana/.config/gcloud", True),
+        ("/home/ana/.config/GCloud/logs", True),
+        ("/home/ana/.config", False),
+        ("/home/ana/gcloud", False),
+    ],
+)
+async def test_folders_of_credentials(path: str, secret: bool) -> None:
+    assert secret_folder(PurePosixPath(path)) is secret
+
+
+async def test_a_folder_of_configurations_leaves_out_gcloud(tmp_path: Path) -> None:
+    root = tmp_path / ".config"
+    (root / "gcloud").mkdir(parents=True)
+    (root / "gcloud" / "settings.db").write_text("a")
+    (root / "app.toml").write_text("a")
+
+    found = scan(root, LIMIT)
+
+    assert [file.path for file in found.files] == ["app.toml"]
+    assert found.left_out == {"gcloud/settings.db": "its name is one of a secret"}
 
 
 async def test_contents_of_secrets() -> None:
