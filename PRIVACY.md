@@ -10,6 +10,8 @@ This policy covers synapse-mcp, the library and MCP server published as `synapse
 - **To limit attempts to connect**, it counts them by IP address in memory, over 15 minutes.
 - Its log says that something was refused or revoked, without the email, the address, the commands or the results.
 
+- **Errors and timing** go to Sentry, a service of Functional Software, Inc., in the United States, as [error reports](#error-reports) describes. The hosted server also sends the timing of 1 request in 10: the method, the route, such as `POST /mcp`, and how long it took.
+
 The data is not sold, not used for advertising and not used to build profiles. The [privacy policy of Synapse Cloud](https://app.synapsecloud.dev/privacy) says what `server.synapsecloud.dev` keeps, for how long, and what your rights are.
 
 Someone else can run the same software for a server of their own. Without a dashboard, its page asks for the admin token of the cluster, uses it once to open a session and does not store it. Whoever runs that server answers for it.
@@ -25,7 +27,17 @@ The rest of this policy covers the package you run yourself, except for what the
 - To the Synapse server you use, by default `https://server.synapsecloud.dev`: your token, your email and password when you sign in, and the commands, variables, modules, input files and project folders of the work you ask for. Files that Git ignores or that look like a secret are left out of a project folder. Whoever operates that server can read them.
 - To your assistant: what the tools return, such as names of machines, the email of the owner of the cluster, logs and results, and the join token only when you set `SYNAPSE_MCP_SHOW_JOIN_TOKEN=1`. The provider of the assistant handles it under its own policy.
 
-The package sends no telemetry and no analytics, and sends nothing to anyone else.
+The package sends no analytics. It reports errors only when you set `SENTRY_DSN`, to the Sentry project of that address, and sends nothing to anyone else.
+
+## Error reports
+
+With `SENTRY_DSN` unset, which is the default, nothing is reported. When it is set, a report has:
+
+- the type of the exception, such as `ValueError`, and for each frame of the stack the file and module of the code, the function and the line number;
+- the version of synapse-mcp and of the Sentry SDK, the environment (`SENTRY_ENVIRONMENT`, `production` by default), the time and an identifier of the report;
+- with `--transport oauth` only, for 1 request in 10, its method, its route from a fixed list, such as `POST /mcp`, when it started and ended, and identifiers of the trace.
+
+A report never has the message of the exception, the values of variables, source code, commands, logs, names or contents of your files, tokens, keys, request bodies, headers, IP addresses, the name of your machine or anything that identifies you. No session replay and no logs are sent. As with any connection, Sentry sees the IP address that the report comes from.
 
 ## How long it is kept
 
