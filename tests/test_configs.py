@@ -82,7 +82,7 @@ def test_manifests_name_the_packaged_version() -> None:
         text = (ROOT / name).read_text()
 
         assert f'"version": "{version}"' in text
-        assert set(re.findall(r"synapsecloud-mcp==([0-9.]+)", text)) <= {version}
+        assert set(re.findall(r"synapsecloud-mcp==([^\s\"]+)", text)) <= {version}
 
 
 def test_the_plugin_holds_the_same_skills_and_the_hosted_server() -> None:
