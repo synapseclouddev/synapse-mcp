@@ -3,6 +3,7 @@
 ## v0.11.0 — 2026-12-28
 
 ### Features
+- **tools:** say when jobs and stages were created, started and finished (synapse#310) (#74)
 - **tools:** show machine, time and log of running tasks (synapse#292) (#67)
 - **projects:** send any readable folder from the local server (#70)
 
