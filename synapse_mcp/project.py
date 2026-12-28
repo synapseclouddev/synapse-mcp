@@ -16,6 +16,7 @@ MAX_PATH = 255
 BATCH_BYTES = 16 << 20
 LENGTH_BYTES = 8
 GIT_SECS = 60
+JUNCTION_TAG = 0xA0000003
 
 
 @dataclass(frozen=True)
@@ -129,13 +130,18 @@ def _refused(root: Path, path: str) -> str | None:
     for part in path.rstrip("/").split("/"):
         current = current / part
 
-        if current.is_symlink():
+        if _is_link(current):
             return "it is a link"
 
     if current.is_dir():
         return "it is another repository"
 
     return None
+
+
+def _is_link(path: Path) -> bool:
+    """A symbolic link, or a Windows junction, which Git lists as a plain folder."""
+    return path.is_symlink() or getattr(path.lstat(), "st_reparse_tag", 0) == JUNCTION_TAG
 
 
 def _portable(path: str) -> bool:
