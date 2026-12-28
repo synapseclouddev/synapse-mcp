@@ -1,6 +1,6 @@
 ---
 name: synapse-run-workflow
-description: Runs several commands or container steps that depend on each other on a Synapse cluster, such as build, sharded tests and a report, or a Synapse YAML, GitHub Actions or Jenkins pipeline file. Use when the user asks for a pipeline, parallel shards or a run that can be cancelled.
+description: Runs several commands or container steps that depend on each other on a Synapse cluster, such as build, sharded tests and a report. Use when the user asks for stages, parallel shards or a run that can be cancelled. For an existing pipeline file use synapse-import-pipeline.
 ---
 
 # Run a workflow on Synapse
@@ -21,15 +21,7 @@ description: Runs several commands or container steps that depend on each other 
 - `shards: 4` runs four copies. Each one finds its number, from 1, in the variable `SYNAPSE_SHARD`, and how many there are in `SYNAPSE_SHARDS`.
 - `when: always` runs a stage after a failure too, and `optional: true` keeps a failure from failing the workflow.
 
-## From a pipeline file
-
-For a Synapse YAML file, a GitHub Actions workflow or a Jenkinsfile, do not write the stages yourself.
-
-1. Call `workflows_import` without `approved`, with the file as `pipeline.text` or `pipeline.path`, and `repository`, `ref` and `inputs` when it needs them.
-2. Show the user the stages, every gap and change, every source, the parameters and whether it needs the code. Wait for a yes.
-3. Call it again with the same arguments, `approved: true` and a `request_key`, then follow the workflow as above.
-
-When the server is too old to import, tell the user to update it.
+For a Synapse YAML file, a GitHub Actions workflow or a Jenkinsfile, do not write the stages yourself: use the skill `synapse-import-pipeline`.
 
 ## Example
 

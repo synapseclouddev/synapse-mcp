@@ -199,4 +199,11 @@ cp -R skills/* ~/.agents/skills/
 | `server answered 401` | The token is wrong, or its session ended |
 | `this server has no cluster with this token` | Create the cluster with `synapse token --server` and the same address, or point `SYNAPSE_URL` to the server that has it |
 | `cannot reach` | Check `SYNAPSE_URL` and that the server is running |
+| `server answered 403` | The key of an application cannot manage machines. Use the login of the owner |
+| `this request key was used for something else` | Give the new work a new `request_key` |
 | A timeout on the first start | `uvx` is installing the package. Run the command once in a terminal |
+| The tools disappear after a week | A session lasts 7 days. Sign in again and restart the assistant |
+| The assistant lists no machines | No machine is connected to this cluster. Follow [Add machines](https://github.com/synapseclouddev/synapse/blob/master/docs/tutorial-add-machines.md) |
+| A task stays `pending` | Ask the assistant what each machine lacks. A machine can be drained, busy or offline |
+
+To see whether the server itself answers, run `curl` with its address. It returns JSON that names `synapse-server` and its version. For machines, tasks and containers, see the [troubleshooting by symptom](https://github.com/synapseclouddev/synapse/blob/master/docs/troubleshooting.md) of Synapse.
