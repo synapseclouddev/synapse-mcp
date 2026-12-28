@@ -1,6 +1,6 @@
 # Synapse Cloud
 
-Run work on your own machines from a conversation. This plugin connects to the hosted Synapse server and adds three skills that run a job, run a workflow and find out why a job failed.
+Run work on your own machines from a conversation. This plugin connects to the hosted Synapse server and adds skills to run jobs, tests and workflows, manage machines and find out why something failed.
 
 It needs a [Synapse Cloud](https://app.synapsecloud.dev) cluster with at least one machine connected.
 
@@ -17,9 +17,15 @@ Choose to authenticate **synapse** when the assistant asks. The browser opens th
 
 | Skill | What it does |
 |---|---|
-| `synapse-run-job` | Runs one command, container or WebAssembly module and brings back its log |
+| `synapse-connect` | Checks the connection and does a first run |
+| `synapse-manage-machines` | Lists, adds, drains and removes machines |
+| `synapse-run-job` | Runs one command or container and brings back its log |
+| `synapse-run-tests` | Splits a test suite over the machines |
+| `synapse-run-wasm` | Runs a WebAssembly module on input files |
 | `synapse-run-workflow` | Runs steps that depend on each other, with shards |
+| `synapse-import-pipeline` | Previews and runs an existing pipeline file |
 | `synapse-diagnose-job` | Finds why a job failed, waits or was refused |
+| `synapse-troubleshoot` | Finds the fix from what you see |
 
 ## Security
 
