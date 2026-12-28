@@ -13,6 +13,7 @@ from synapse_mcp.cluster import Cluster
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.models import Command, InputFile, Module, Source, Stage
+from synapse_mcp.repository import check_source
 from synapse_mcp.testing import Runner
 from synapse_mcp.tools import tool
 from synapse_mcp.tools.common import (
@@ -27,6 +28,8 @@ from synapse_mcp.tools.common import (
     Patch,
     Place,
     Project,
+    Ref,
+    Repository,
     RequestKey,
     Shell,
     Timeout,
@@ -45,6 +48,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         command: Annotated[Command, Field(description="What to run. Join several with &&")],
         folder: Folder = None,
         project: Project = None,
+        repository: Repository = None,
+        ref: Ref = None,
         artifacts: Artifact = None,
         return_patch: Patch = False,
         cache: Cache = None,
@@ -59,10 +64,12 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     ) -> dict[str, Any]:
         """Run a shell command, or a command in a container, on one machine.
 
-        It runs once, without a sandbox, in a temporary copy of the project or in an empty directory. Returns
-        the job at once: follow it with jobs_get. With wait_secs, a job that ended has the end of its log, or
-        its errors when it failed. `sent` names the project of the folder and the files left out.
+        It runs once, without a sandbox, in a temporary copy of the project or repository, or in an empty
+        directory. Returns the job at once: follow it with jobs_get. With wait_secs, a job that ended has the
+        end of its log, or its errors when it failed. `sent` names the project of the folder and the files
+        left out.
         """
+        check_source(repository, ref, folder or project, return_patch)
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
@@ -76,6 +83,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 timeout_secs=timeout_secs,
                 wait_for_node=wait_for_node,
                 project=sent["project"] if sent else project,
+                repository=repository,
+                ref=ref,
                 artifacts=artifacts or (),
                 return_patch=return_patch,
                 cache=cache,
@@ -111,6 +120,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         ] = None,
         folder: Folder = None,
         project: Project = None,
+        repository: Repository = None,
+        ref: Ref = None,
         artifacts: Artifact = None,
         cache: Cache = None,
         placement: Place = None,
@@ -123,9 +134,10 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     ) -> dict[str, Any]:
         """Run a test suite in parallel, split over the machines, and join the results.
 
-        Each part runs without a sandbox, in its own copy of the project. Returns the job at once: follow it
-        with jobs_results, which gives the counts and the failures of all the parts.
+        Each part runs without a sandbox, in its own copy of the project or repository. Returns the job at
+        once: follow it with jobs_results, which gives the counts and the failures of all the parts.
         """
+        check_source(repository, ref, folder or project, False)
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
@@ -137,6 +149,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 paths=paths or (),
                 parts=parts,
                 project=sent["project"] if sent else project,
+                repository=repository,
+                ref=ref,
                 image=image,
                 env=env,
                 placement=placement,
@@ -205,16 +219,19 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         stages: Annotated[list[Stage], Field(min_length=1, description="The commands and what each needs")],
         folder: Folder = None,
         project: Project = None,
+        repository: Repository = None,
+        ref: Ref = None,
         wait_secs: Wait = 0,
         wait_for_node: WaitForNode = False,
         request_key: RequestKey = None,
     ) -> dict[str, Any]:
         """Run commands as stages that depend on each other, on one or more machines.
 
-        Each stage runs without a sandbox, in a new copy of the project or in an empty directory. It gets the
-        files of an earlier one with files_from. Returns the workflow at once: follow it with workflows_get.
-        Once a stage starts, its job_id gives its tasks and logs.
+        Each stage runs without a sandbox, in a new copy of the project or repository, or in an empty
+        directory. It gets the files of an earlier one with files_from. Returns the workflow at once: follow
+        it with workflows_get. Once a stage starts, its job_id gives its tasks and logs.
         """
+        check_source(repository, ref, folder or project, any(stage.return_patch for stage in stages))
         sent = await send_folder(cluster, files, folder, project)
 
         return with_sent(
@@ -223,6 +240,8 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
                 stages,
                 wait_for_node=wait_for_node,
                 project=sent["project"] if sent else project,
+                repository=repository,
+                ref=ref,
                 request_key=request_key,
                 wait=wait_secs,
                 progress=context.report_progress,

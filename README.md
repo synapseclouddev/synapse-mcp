@@ -167,6 +167,22 @@ The hosted server and the [HTTP transport](#http-transport) do not have this: th
 uvx synapsecloud-mcp push /path/to/project
 ```
 
+## Code from Git
+
+When the code is already pushed, `jobs_run`, `jobs_test` and `workflows_run` take `repository` and `ref` in place of `folder` and `project`, also on the hosted server:
+
+```json
+{"repository": "owner/name", "ref": "v1.2.0", "command": "make test", "cache": "name"}
+```
+
+- **The machine fetches the code**, with its own Git and its own access, into the empty directory of the task, which is deleted at the end. The server of this package never contacts the repository. The machine, or the `image`, needs `git`. With an `image`, the fetch runs inside the container, with the access of the image only: for a private repository, run without one or use an image that has access.
+- **`repository`** is `owner/name` on GitHub, or an `https` or `ssh` address. An address with a password or a token is refused: give the machine its access instead, such as an SSH key or a credential helper.
+- **`ref`** is a branch, a tag or a full commit hash, and the default branch without it. Each part of a test run and each stage fetches on its own, so give a commit hash when all must see the same code.
+- **Only one commit travels:** no history, submodules or Git LFS files.
+- **`return_patch`** needs a `folder` or a `project`. Return what the command writes with `artifacts`.
+
+The fetch is a few lines of `sh` before your command, which you can read in the task. It needs a machine that runs `sh`: `shell: cmd` is refused.
+
 ## Long runs
 
 - **A run returns its id at once.** Follow it with `jobs_get` and `wait_secs`, or give `wait_secs` to the run itself when it is short. While a tool waits, it reports how many tasks ended.
@@ -270,7 +286,7 @@ workflow = await cluster.run_workflow(
 | `install` | Installs a tool of the catalog on a machine |
 | `drain`, `resume`, `revoke` | State of a machine, by the `key` of `nodes` |
 | `add_machine` | Commands that add a machine. `show_join_token=True` includes the secret |
-| `run` | A command, or a command in a container |
+| `run` | A command, or a command in a container. `repository` and `ref` start it in code from Git, as in `run_tests` and `run_workflow` |
 | `submit`, `upload_module` | A WebAssembly module on input files |
 | `send_project` | Sends a folder and returns the `project` for `run` and `run_workflow` |
 | `job`, `jobs`, `task`, `log`, `output` | State, logs and results |

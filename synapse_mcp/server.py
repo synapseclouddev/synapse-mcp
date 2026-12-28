@@ -22,6 +22,9 @@ Give every run a request_key. When a call fails without an answer, repeat it wit
 To build or test a project, give jobs_run its folder. Bring files back with artifacts and changes with \
 return_patch, and tell the user which files were left out when the work needs them.
 
+For code that is already pushed, give repository and ref in place of a folder: the command then needs no \
+clone or clean-up of its own.
+
 To run a GitHub Actions, Jenkins or Synapse pipeline file use workflows_import: show the user its \
 preview, and pass approved only after a yes.
 
