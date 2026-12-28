@@ -194,8 +194,11 @@ class Service:
 
         return dict(self.rpc(token, body).json()["result"])
 
+    def result(self, token: str, tool: str) -> dict[str, Any]:
+        return dict(json.loads(self.call(token, tool)["content"][0]["text"]))
+
     def machine(self, token: str) -> str:
-        return str(self.call(token, "nodes_list")["structuredContent"]["nodes"][0]["name"])
+        return str(self.result(token, "nodes_list")["nodes"][0]["name"])
 
 
 def answer(response: httpx2.Response) -> dict[str, str]:
@@ -649,9 +652,7 @@ def test_the_key_of_an_application_is_its_own_session(alone: Service) -> None:
 
     assert KEY not in back.headers["location"] + json.dumps(tokens)
     assert alone.machine(tokens["access_token"]) == "ci"
-    assert (
-        alone.call(tokens["access_token"], "cluster_get")["structuredContent"]["application"]["name"] == "ci"
-    )
+    assert alone.result(tokens["access_token"], "cluster_get")["application"]["name"] == "ci"
 
     form = {"token": tokens["refresh_token"], "client_id": CLAUDE}
 

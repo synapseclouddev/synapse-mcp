@@ -13,6 +13,7 @@ from typing import Any
 import httpx2
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp_types import TextContent
 from starlette.testclient import TestClient
 
 from synapse_mcp.config import OAuthConfig
@@ -110,9 +111,9 @@ async def call(client: Client, tool: str, /, **arguments: Any) -> dict[str, Any]
     result = await client.call_tool(tool, arguments)
 
     assert not result.is_error, result.content
-    assert isinstance(result.structured_content, dict)
+    assert isinstance(result.content[0], TextContent)
 
-    return result.structured_content
+    return dict(json.loads(result.content[0].text))
 
 
 def stdio(cluster: dict[str, str]) -> Client:
@@ -408,11 +409,11 @@ def test_people_sign_in_with_a_real_server(cluster: dict[str, str], address: str
             assert service.enter("syn_admin_" + os.urandom(32).hex()).status_code == 401
 
         tokens = [connect(email) for email in emails]
-        owners = [service.call(it["access_token"], "cluster_get")["structuredContent"] for it in tokens]
+        owners = [service.result(it["access_token"], "cluster_get") for it in tokens]
         fresh = service.refresh(tokens[0]["refresh_token"]).json()
 
         assert [owner["email"] for owner in owners] == emails
-        assert service.call(fresh["access_token"], "nodes_list")["structuredContent"] == {"nodes": []}
+        assert service.result(fresh["access_token"], "nodes_list") == {"nodes": []}
 
         client.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})
 
