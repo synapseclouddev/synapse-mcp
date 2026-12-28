@@ -7,11 +7,13 @@ from mcp.server.mcpserver import Context
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
+from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.tools import tool
 from synapse_mcp.tools.common import READ, SAVE, JobId, OutputName, TaskId, Wait, WorkflowId, with_errors
 
 HIDDEN = ("history", "reputation")
+DOWNLOADS = 4
 SHOWN = 256 << 10
 
 
@@ -162,14 +164,32 @@ def register_saving(server: MCPServer, cluster: Cluster, files: Files) -> None:
         With several tasks, each one gets the folder task-<id>.
         """
         job = await cluster.job(job_id, wait=wait_secs)
-        saved: list[str] = []
+        wanted = [
+            (task["task_id"], path if len(job["tasks"]) == 1 else f"{path}/task-{task['task_id']}", name)
+            for task in job["tasks"]
+            for name in task["outputs"]
+        ]
+        saved = [""] * len(wanted)
+        failures: list[SynapseError] = []
+        limiter = anyio.CapacityLimiter(DOWNLOADS)
 
-        for task in job["tasks"]:
-            place = path if len(job["tasks"]) == 1 else f"{path}/task-{task['task_id']}"
+        async with anyio.create_task_group() as group:
 
-            for name in task["outputs"]:
-                content = await cluster.output(task["task_id"], name)
-                written = await anyio.to_thread.run_sync(files.write_inside, place, name, content)
-                saved.append(str(written))
+            async def save(index: int, task_id: int, place: str, name: str) -> None:
+                try:
+                    async with limiter:
+                        content = await cluster.output(task_id, name)
+                        written = await anyio.to_thread.run_sync(files.write_inside, place, name, content)
+                        saved[index] = str(written)
+
+                except SynapseError as error:
+                    failures.append(error)
+                    group.cancel_scope.cancel()
+
+            for index, file in enumerate(wanted):
+                group.start_soon(save, index, *file)
+
+        if failures:
+            raise failures[0]
 
         return {"job_id": job_id, "finished": job["finished"], "files": saved}
