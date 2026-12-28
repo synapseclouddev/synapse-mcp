@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.0 — 2026-12-28
+
+### Features
+- report errors to Sentry, with strict privacy (#52) (#53)
+- **skills:** a skill for every task, and docs links (#49, #50) (#51)
+
 ## v0.9.0 — 2026-12-28
 
 ### Features
