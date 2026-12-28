@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from synapse_mcp.errors import SynapseError
-from synapse_mcp.secrets import secret_content, secret_name
+from synapse_mcp.secrets import nested_folder, secret_content, secret_name
 
 MAX_FILES = 10_000
 MAX_PATH = 255
@@ -121,7 +121,7 @@ def _refused(root: Path, path: str) -> str | None:
     if not _portable(path):
         return "its name does not work on every system"
 
-    if secret_name(path):
+    if secret_name(path) or nested_folder(root / path):
         return "its name is one of a secret"
 
     current = root
