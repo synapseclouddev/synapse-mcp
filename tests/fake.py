@@ -36,6 +36,7 @@ class FakeSynapse:
         self.workflows: dict[str, dict[str, Any]] = {}
         self.outputs: dict[str, bytes] = {"out.txt": b"done", "out.bin": b"\xff\x00"}
         self.status = "done"
+        self.waiting: dict[str, Any] = {}
         self.failures: list[httpx2.Response | Exception] = []
         self.drained: dict[str, bool] = {}
         self.installed: list[tuple[str, str]] = []
@@ -161,6 +162,9 @@ class FakeSynapse:
 
             case "GET", ["tasks", task]:
                 detail = {"task_id": int(task), "outputs": sorted(self.outputs), "events": [], "nodes": []}
+
+                if self.status == "pending":
+                    detail |= self.waiting
 
                 if self.status == "running":
                     detail |= {"agent": "desk", "events": [{"at_ms": 1, "kind": "started"}]}

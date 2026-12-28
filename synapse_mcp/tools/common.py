@@ -1,10 +1,12 @@
 import time
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from synapse_mcp.cluster import Cluster
+from synapse_mcp.errors import SynapseError
 from synapse_mcp.models import ARTIFACTS, CACHE, PATCH, Artifacts, CacheName, Placement, ProjectId
 
 READ = ToolAnnotations(
@@ -78,6 +80,7 @@ WaitForNode = Annotated[
 
 ERRORS_SHOWN = 3
 RUNNING_SHOWN = 3
+PENDING_SHOWN = 3
 TAIL_BYTES = 2 << 10
 ERROR_BYTES = 4 << 10
 
@@ -110,6 +113,34 @@ async def with_stage_times(cluster: Cluster, workflow: dict[str, Any]) -> dict[s
             stage.update(await cluster.times(stage["job_id"]))
 
     return workflow
+
+
+async def with_waits(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
+    """Adds what the first tasks that are pending wait for."""
+    pending = [task for task in job["tasks"] if task["status"] == "pending"]
+
+    for task in pending[:PENDING_SHOWN]:
+        try:
+            detail = await cluster.task(task["task_id"])
+
+        except SynapseError:
+            continue
+
+        if detail.get("status", "pending") == "pending":
+            task["waits_for"] = detail.get("held") or _lacks(detail)
+
+    return job
+
+
+def _lacks(detail: Mapping[str, Any]) -> str:
+    nodes = detail.get("nodes")
+
+    if not nodes:
+        return "a machine: none is connected"
+
+    free = "nothing: it takes the task when it next asks for work"
+
+    return "; ".join(f"{node['node']}: {', '.join(node['lacks']) or free}" for node in nodes)
 
 
 async def with_running(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
