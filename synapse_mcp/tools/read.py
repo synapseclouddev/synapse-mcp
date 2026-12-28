@@ -22,6 +22,7 @@ from synapse_mcp.tools.common import (
     with_running,
     with_stage_times,
     with_times,
+    with_waits,
 )
 
 HIDDEN = ("history", "reputation")
@@ -64,12 +65,15 @@ def register(server: MCPServer, cluster: Cluster) -> None:
     async def jobs_get(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a job and of each of its tasks, with their outcome and output files.
 
-        `created_ms`, `started_ms` and `finished_ms` time the job. When it failed, `errors` has the lines around the errors of the first tasks that failed. While tasks
-        run, the first ones carry their machine in `agent`, `elapsed_ms` and the end of the log in `log_tail`.
+        `created_ms`, `started_ms` and `finished_ms` time the job. When it failed, `errors` has the lines
+        around the errors of the first tasks that failed. While tasks run, the first ones carry their machine
+        in `agent`, `elapsed_ms` and the end of the log in `log_tail`. The first pending ones say in
+        `waits_for` what each machine lacks to take them.
         """
         job = await cluster.job(job_id, wait=wait_secs, progress=context.report_progress)
 
         detail = await with_running(cluster, await with_times(cluster, dict(job)))
+        detail = await with_waits(cluster, detail)
 
         return await with_errors(cluster, detail)
 
