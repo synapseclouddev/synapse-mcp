@@ -50,7 +50,7 @@ def main() -> None:
 
     server = create_server(
         Cluster(config.url, config.token),
-        Files(config.files, config.projects),
+        Files(config.files, config.projects, local=options.transport == "stdio"),
         show_join_token=config.show_join_token,
     )
 
