@@ -41,6 +41,8 @@ from synapse_mcp.types import (
 )
 
 POLL_SECS = 1.0
+POLL_MAX_SECS = 5.0
+POLL_GROWTH = 1.5
 LOG_BYTES = 16 << 10
 END_BYTES = 4 << 10
 ERROR_BYTES = 8 << 10
@@ -714,12 +716,14 @@ async def _wait(
     deadline = time.monotonic() + wait
     value = await read()
     now = state(value)
+    delay = POLL_SECS
 
-    while not now.finished and time.monotonic() < deadline:
+    while not now.finished and (left := deadline - time.monotonic()) > 0:
         if progress:
             await progress(now.ended, now.total, now.message)
 
-        await anyio.sleep(POLL_SECS)
+        await anyio.sleep(min(delay, left))
+        delay = min(delay * POLL_GROWTH, POLL_MAX_SECS)
         value = await read()
         now = state(value)
 
