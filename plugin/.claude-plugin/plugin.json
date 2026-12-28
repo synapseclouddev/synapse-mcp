@@ -1,7 +1,7 @@
 {
   "name": "synapsecloud",
   "displayName": "Synapse Cloud",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Run commands, containers, WebAssembly and workflows on the machines of your own Synapse cluster, and read their logs and results.",
   "author": {
     "name": "Synapse Cloud",
