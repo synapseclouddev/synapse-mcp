@@ -1,4 +1,5 @@
 import json
+import os
 import stat
 from pathlib import Path
 
@@ -101,7 +102,7 @@ def test_keeps_a_private_file_without_a_keychain(store: Store, keychain: MemoryK
     keychain.broken = True
 
     assert store.save(Credentials(LOCAL, ADMIN)) == str(store.path)
-    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
+    assert os.name == "nt" or stat.S_IMODE(store.path.stat().st_mode) == 0o600
     assert store.load() == Credentials(LOCAL, ADMIN)
 
     store.delete()

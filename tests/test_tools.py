@@ -12,6 +12,7 @@ from mcp_types import TextContent
 
 from synapse_mcp.cluster import Cluster
 from tests.fake import LOG, NODE_KEY, TOKEN, FakeSynapse
+from tests.links import link
 
 pytestmark = pytest.mark.anyio
 
@@ -198,7 +199,8 @@ async def test_bad_inputs_send_nothing(
     server: MCPServer, synapse: FakeSynapse, root: Path, inputs: list[dict[str, str]]
 ) -> None:
     (root.parent / "secret").write_text("secret")
-    (root / "link").symlink_to(root.parent / "secret")
+    if any(item.get("path") == "link" for item in inputs):
+        link(root / "link", root.parent / "secret")
 
     await refuse(server, "jobs_wasm", module={"sha": "c" * 64}, inputs=inputs)
 
