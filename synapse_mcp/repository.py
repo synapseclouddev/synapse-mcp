@@ -17,17 +17,19 @@ URLS = (
 )
 REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}")
 MAX_URL = 2000
-SHARED = "trap 'chmod -R a+rwX . 2>/dev/null || :' EXIT\n"
 Placed = TypeVar("Placed", bound=Placement)
+OPEN = "chmod -R a+rwX . 2>/dev/null || :\n"
+TRUST = """git config --global --add safe.directory "$PWD" 2>/dev/null || :
+trap "chmod -R a+rwX '$PWD' 2>/dev/null || :" EXIT
+"""
 
 FETCH = """(
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-  export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_ALLOW_PROTOCOL=https:ssh
-  export GIT_SSH_COMMAND="${{GIT_SSH_COMMAND:-ssh -o BatchMode=yes}}"
-  export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
-  export GIT_CONFIG_KEY_1=core.autocrlf GIT_CONFIG_VALUE_1=false
-  export GIT_CONFIG_KEY_2=core.longpaths GIT_CONFIG_VALUE_2=true
-  git init -q . && git remote add origin '{url}' &&
+  export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_ALLOW_PROTOCOL=https:ssh GIT_LFS_SKIP_SMUDGE=1
+  [ -n "${{GIT_SSH_COMMAND:-}}${{GIT_SSH:-}}" ] || git config core.sshCommand > /dev/null ||
+    export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+  git init -q . && git config core.autocrlf false && git config core.longpaths true &&
+    git remote add origin '{url}' &&
     git fetch -q --depth=1 --no-tags origin '{ref}' && git checkout -q --detach FETCH_HEAD
 ) || exit 1
 """
@@ -52,7 +54,8 @@ def with_checkout(
 ) -> str:
     """The command, after a shallow fetch of `ref` into the empty directory it starts in.
 
-    A container may run as another user, so at its end the copy is opened to the machine, which deletes it.
+    A container may run as another user than the owner of the directory: Git is told to trust it, and the copy
+    is opened to the machine, which deletes it.
     """
     if repository is None:
         return command
@@ -62,7 +65,10 @@ def with_checkout(
 
     fetch = FETCH.format(url=_url(repository), ref=_ref(ref))
 
-    return (SHARED if image else "") + fetch + command
+    if image:
+        return TRUST + fetch + OPEN + command
+
+    return fetch + command
 
 
 def with_git(placement: Placed, repository: str | None, image: str | None) -> Placed:

@@ -89,7 +89,8 @@ async def test_an_image_brings_its_own_git(server: MCPServer, synapse: FakeSynap
     await call(server, "jobs_run", command="make", repository="owner/name", image="alpine/git")
 
     assert "requires" not in synapse.tasks[0]
-    assert synapse.tasks[0]["command"].startswith("trap 'chmod -R a+rwX .")
+    assert synapse.tasks[0]["command"].startswith("git config --global --add safe.directory")
+    assert ") || exit 1\nchmod -R a+rwX ." in synapse.tasks[0]["command"]
 
 
 async def test_each_part_of_a_test_run_fetches_the_commit(server: MCPServer, synapse: FakeSynapse) -> None:
@@ -111,7 +112,9 @@ async def test_each_stage_fetches_the_repository(server: MCPServer, synapse: Fak
 
     assert build["command"].endswith(") || exit 1\nmake")
     assert build["requires"] == ["make", "git"]
-    assert lint["command"].endswith(") || exit 1\nmake lint")
+    assert lint["command"].endswith("\nmake lint")
+    assert "safe.directory" in lint["command"]
+    assert "safe.directory" not in build["command"]
     assert "requires" not in lint
 
 
@@ -134,8 +137,9 @@ async def test_refuses_a_repository_that_cannot_run(
 
 
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("git"), reason="needs sh and git")
+@pytest.mark.parametrize("image", [None, "alpine/git"])
 @pytest.mark.parametrize("ref", [None, "main", "v1", "commit"])
-def test_the_script_checks_out_the_ref(tmp_path: Path, ref: str | None) -> None:
+def test_the_script_checks_out_the_ref(tmp_path: Path, ref: str | None, image: str | None) -> None:
     source, work = tmp_path / "source", tmp_path / "work"
     source.mkdir()
     work.mkdir()
@@ -159,11 +163,13 @@ def test_the_script_checks_out_the_ref(tmp_path: Path, ref: str | None) -> None:
     git("commit", "-q", "-m", "code")
     git("tag", "-a", "v1", "-m", "v1")
 
-    script = with_checkout("cat code.txt", "owner/name", git("rev-parse", "HEAD") if ref == "commit" else ref)
+    wanted = git("rev-parse", "HEAD") if ref == "commit" else ref
+    script = with_checkout("cat code.txt", "owner/name", wanted, image)
     local = script.replace("https://github.com/owner/name.git", source.as_uri())
     local = local.replace("GIT_ALLOW_PROTOCOL=https:ssh", "GIT_ALLOW_PROTOCOL=file")
 
-    done = subprocess.run(["sh", "-ec", local], cwd=work, capture_output=True, text=True)  # noqa: S603, S607
+    env = {**os.environ, "HOME": str(tmp_path)}
+    done = subprocess.run(["sh", "-ec", local], cwd=work, env=env, capture_output=True, text=True)  # noqa: S603, S607
 
     assert done.stdout == "code\n", done.stderr
 

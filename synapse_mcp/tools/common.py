@@ -79,7 +79,7 @@ Repository = Annotated[
     Field(
         description="Code pushed to Git to start in, in place of folder or project: owner/name on GitHub, or an "
         "https or ssh address with no credentials in it. Each machine fetches it with its own Git and its "
-        "own access, without history or submodules, and deletes the copy at the end. The machine, or the "
+        "own access, or with those of the image only, without history or submodules, and deletes the copy at the end. The machine, or the "
         "image, needs git"
     ),
 ]

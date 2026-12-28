@@ -175,7 +175,7 @@ When the code is already pushed, `jobs_run`, `jobs_test` and `workflows_run` tak
 {"repository": "owner/name", "ref": "v1.2.0", "command": "make test", "cache": "name"}
 ```
 
-- **The machine fetches the code**, with its own Git and its own access, into the empty directory of the task, which is deleted at the end. The server of this package never contacts the repository. The machine, or the `image`, needs `git`.
+- **The machine fetches the code**, with its own Git and its own access, into the empty directory of the task, which is deleted at the end. The server of this package never contacts the repository. The machine, or the `image`, needs `git`. With an `image`, the fetch runs inside the container, with the access of the image only: for a private repository, run without one or use an image that has access.
 - **`repository`** is `owner/name` on GitHub, or an `https` or `ssh` address. An address with a password or a token is refused: give the machine its access instead, such as an SSH key or a credential helper.
 - **`ref`** is a branch, a tag or a full commit hash, and the default branch without it. Each part of a test run and each stage fetches on its own, so give a commit hash when all must see the same code.
 - **Only one commit travels:** no history, submodules or Git LFS files.
