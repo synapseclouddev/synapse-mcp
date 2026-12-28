@@ -30,6 +30,7 @@ dependencies = [
   "keyring>=25,<26",
   "mcp>=2.4,<3",
   "pydantic>=2.12,<3",
+  "sentry-sdk>=3.1,<4",
   "uvicorn>=0.40,<1",
 ]
 

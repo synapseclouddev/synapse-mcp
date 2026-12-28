@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from synapse_mcp import __version__, account
+from synapse_mcp import __version__, account, telemetry
 from synapse_mcp.cluster import Cluster
 from synapse_mcp.config import read_config, read_http_config, read_oauth_config
 from synapse_mcp.errors import ConfigError
@@ -30,6 +30,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=__version__)
 
     options = parser.parse_args()
+    telemetry.init(os.environ, traces=options.transport == "oauth")
 
     try:
         if options.transport == "oauth":

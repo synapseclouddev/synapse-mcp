@@ -23,6 +23,7 @@ from synapse_mcp.oauth.clients import SCOPE, Clients
 from synapse_mcp.oauth.grants import Grants
 from synapse_mcp.oauth.session import SessionCluster
 from synapse_mcp.server import create_server
+from synapse_mcp.telemetry import Traced
 
 DOCUMENTATION = "https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md"
 ORIGINS = ("https://claude.ai", "https://claude.com")
@@ -123,7 +124,7 @@ def create_app(
 
 def serve(config: OAuthConfig) -> None:
     uvicorn.run(
-        create_app(config),
+        Traced(create_app(config)),
         host=config.host,
         port=config.port,
         log_level="warning",
