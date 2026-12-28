@@ -9,7 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from synapse_mcp.errors import SynapseError
-from synapse_mcp.secrets import nested_folder, secret_content, secret_name
+from synapse_mcp.secrets import (
+    certificate_name,
+    nested_folder,
+    only_certificates,
+    secret_content,
+    secret_name,
+)
 
 MAX_FILES = 10_000
 MAX_PATH = 255
@@ -17,6 +23,7 @@ BATCH_BYTES = 16 << 20
 LENGTH_BYTES = 8
 GIT_SECS = 60
 JUNCTION_TAG = 0xA0000003
+NAMED = "its name is one of a secret"
 
 
 @dataclass(frozen=True)
@@ -73,6 +80,10 @@ def scan(root: Path, max_file: int) -> Folder:
             left_out[path] = f"has {secret}"
             continue
 
+        if certificate_name(path) and not only_certificates(content):
+            left_out[path] = NAMED
+            continue
+
         files.append(
             ProjectFile(
                 path=path,
@@ -122,8 +133,8 @@ def _refused(root: Path, path: str) -> str | None:
     if not _portable(path):
         return "its name does not work on every system"
 
-    if secret_name(path) or nested_folder(root / path):
-        return "its name is one of a secret"
+    if nested_folder(root / path) or (secret_name(path) and not certificate_name(path)):
+        return NAMED
 
     current = root
 

@@ -29,6 +29,8 @@ CONTENT = {
     "a PyPI token": rb"\bpypi-AgEI[A-Za-z0-9_-]{32}",
     "a Synapse token": rb"\bsyn_(?:admin|join|session(?:_app)?|key)_[0-9a-f]{64}",
 }
+PUBLIC_BLOCKS = {b"CERTIFICATE", b"TRUSTED CERTIFICATE", b"X509 CRL", b"PUBLIC KEY", b"RSA PUBLIC KEY"}
+BLOCK = re.compile(rb"-----BEGIN ([^\r\n]*?)-----")
 SCANS = {what: re.compile(pattern) for what, pattern in CONTENT.items()}
 
 
@@ -44,6 +46,20 @@ def secret_name(path: str) -> bool:
         return False
 
     return any(fnmatchcase(name, pattern) for pattern in NAMES)
+
+
+def certificate_name(path: str) -> bool:
+    """Whether only the ending `.pem`, which certificates and private keys share, makes the name a secret."""
+    stem = path.lower().removesuffix(".pem")
+
+    return stem != path.lower() and secret_name(path) and not secret_name(f"{stem}.crt")
+
+
+def only_certificates(content: bytes) -> bool:
+    """Whether every block of a PEM file is public."""
+    blocks = set(BLOCK.findall(content))
+
+    return bool(blocks) and blocks <= PUBLIC_BLOCKS and b"PRIVATE KEY" not in content.upper()
 
 
 def secret_folder(path: PurePath) -> bool:

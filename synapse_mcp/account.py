@@ -149,8 +149,11 @@ def push(
     for path, reason in sent["left_out"].items():
         print(f"Left out {path}: {reason}", file=sys.stderr)
 
-    if sent["left_out_total"] > len(sent["left_out"]):
-        print(f"Left out {sent['left_out_total']} files in all.", file=sys.stderr)
+    if sent["left_out_total"]:
+        print(
+            f"Left out in all: {sent['left_out_total']}. A run that needs them can fail or give another result.",
+            file=sys.stderr,
+        )
 
     print(f"{sent['files']} files, {sent['files_sent']} of them new.", file=sys.stderr)
     print(sent["project"])
