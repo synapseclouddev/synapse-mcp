@@ -281,6 +281,15 @@ async def test_a_pending_task_says_what_it_waits_for(
     assert [task["waits_for"] for task in read["tasks"]] == [expected]
 
 
+async def test_a_task_that_started_waits_for_nothing(server: MCPServer, synapse: FakeSynapse) -> None:
+    synapse.status = "pending"
+    synapse.waiting = {"status": "running", "nodes": []}
+    job = await call(server, "jobs_run", command="make")
+    read = await call(server, "jobs_get", job_id=job["job_id"])
+
+    assert "waits_for" not in read["tasks"][0]
+
+
 async def test_reads_outputs(server: MCPServer) -> None:
     text = await call(server, "tasks_output", task_id=1, name="out.txt")
     binary = await call(server, "tasks_output", task_id=1, name="out.bin")

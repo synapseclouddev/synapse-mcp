@@ -126,7 +126,8 @@ async def with_waits(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
         except SynapseError:
             continue
 
-        task["waits_for"] = detail.get("held") or _lacks(detail)
+        if detail.get("status", "pending") == "pending":
+            task["waits_for"] = detail.get("held") or _lacks(detail)
 
     return job
 
