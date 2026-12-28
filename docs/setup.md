@@ -14,7 +14,7 @@ The files of this guide then hold no token and no address. To create a cluster f
 
 - They run the published package `synapsecloud-mcp`. To use a clone, replace the arguments with `--from`, its absolute path and `synapse-mcp`.
 - A login is read when the server starts. After a new login, restart the assistant.
-- To let the assistant send a project, add an `env` object to the server with `SYNAPSE_MCP_PROJECTS` set to the absolute path of the folder. See [Project folders](https://github.com/synapseclouddev/synapse-mcp/blob/main/README.md#project-folders).
+- The assistant can send any folder that you can read as a project. To limit it to some, add an `env` object to the server with `SYNAPSE_MCP_PROJECTS` set to their absolute paths. See [Project folders](https://github.com/synapseclouddev/synapse-mcp/blob/main/README.md#project-folders).
 - To let the assistant read inputs and save results, add an `env` object to the server with `SYNAPSE_MCP_FILES` set to the absolute path of a directory. Create an empty one for this. Do not use your home, a project or a directory that holds keys or settings: tools can send any file in it to the cluster and add new ones.
 - Leave approvals on for the tools that run commands or revoke machines.
 - To add a machine, ask the assistant for the commands and run `uvx synapsecloud-mcp join-token` for the secret. Read [the risk](../README.md#machines) before you let a tool return it.
@@ -44,7 +44,7 @@ On a Free, Pro or Max plan:
 On a Team or Enterprise plan, an owner first adds the same address in **Organization settings**, **Connectors**. Then each person connects with their own account and reaches only their own cluster.
 
 - Leave the tools that run commands or change machines on **Needs approval**, and read each command before you allow it.
-- Access ends after 7 days, when the server restarts, when you disconnect or when you change your password. Choose **Connect** again.
+- Access ends after 7 days, when you disconnect or when you change your password. Choose **Connect** again.
 - Choose **Continue** only when you started the connection yourself. It gives the application control of the machines of your cluster.
 - To end every session at once, change the password in the dashboard.
 - The hosted server reaches only clusters on `server.synapsecloud.dev`. For another, see [Your own server](#your-own-server).

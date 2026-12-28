@@ -23,7 +23,7 @@ def tool(server: MCPServer, title: str, annotations: ToolAnnotations) -> Callabl
             except SynapseError as error:
                 raise ToolError(str(error)) from None
 
-        server.tool(title=title, annotations=annotations)(reported)
+        server.tool(title=title, annotations=annotations, structured_output=False)(reported)
 
         return function
 

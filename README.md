@@ -140,7 +140,9 @@ Commands run with or without a container, as before 0.8. To allow only container
 
 A command can start in a copy of your project, on any machine of the cluster, and bring files back. It needs Synapse 0.13 on the server and on the machine.
 
-Name the folders that may be sent, in the environment of the server:
+The local server, which the assistant starts on your computer, sends any folder that you can read: give an absolute path, a path with `~`, or a path relative to the directory where the server runs. **Whoever can use the server can send any of those folders to the cluster.** Keep the approval of tool calls on. Directories of credentials, such as `~/.ssh` and `~/.aws`, are never sent.
+
+To limit it to some folders, name them in the environment of the server:
 
 ```bash
 claude mcp add --scope user --transport stdio --env SYNAPSE_MCP_PROJECTS=/path/to/project synapse -- uvx synapsecloud-mcp
@@ -150,7 +152,7 @@ Then ask, for example, "run the tests of this project on the cluster". `jobs_run
 
 | Argument | Meaning |
 |---|---|
-| `folder` | Folder to send, inside `SYNAPSE_MCP_PROJECTS`. `.` is the first one |
+| `folder` | Folder to send. With `SYNAPSE_MCP_PROJECTS`, inside those folders, and `.` is the first one |
 | `project` | A folder sent before, by the id of an earlier answer or of `push` |
 | `artifacts` | Files to bring back, such as `dist/*.whl` or `reports/**/*.xml`, also when the command fails |
 | `return_patch` | Brings back what the command changed as `changes.patch`, for `git apply` |
@@ -159,7 +161,7 @@ Then ask, for example, "run the tests of this project on the cluster". `jobs_run
 - **Git chooses the files:** the tracked ones and the new ones that `.gitignore` does not name. It needs `git` on this computer, and the folder does not need to be a repository.
 - **Secrets stay here**, even when Git tracks them: files with names such as `.env`, `*.pem` or `id_ed25519`, and files with a private key or a known kind of token. Links and files above the upload limit stay too. The answer names each file left out in `sent`. This is a safety net and does not know every secret: keep them out of the project.
 
-The hosted server cannot read your computer. Send the folder from a terminal and give the assistant the id it prints:
+The hosted server and the [HTTP transport](#http-transport) do not have this: the hosted server cannot read your computer, and the HTTP transport reads only the folders in `SYNAPSE_MCP_PROJECTS` and `SYNAPSE_MCP_FILES`. Install the local server, or send the folder from a terminal and give the assistant the id it prints:
 
 ```bash
 uvx synapsecloud-mcp push /path/to/project
@@ -310,7 +312,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | `SYNAPSE_TOKEN` | the login | [Key of an application](#limits-for-an-assistant), admin token, or a session token of the owner. Replaces the login |
 | `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `nodes_add` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
-| `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |
+| `SYNAPSE_MCP_PROJECTS` | none | Limits the [project folders](#project-folders) that tools may send to these, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too. Without it, the local server sends any folder you can read, and the HTTP transport only `SYNAPSE_MCP_FILES`. Tools never write to them |
 | `SENTRY_DSN` | none | Reports errors to that Sentry project, without messages, arguments, results or anything that identifies you. [What is sent](https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md#error-reports) |
 
 For the HTTP transport:
@@ -355,6 +357,7 @@ uvx synapsecloud-mcp --transport oauth
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | The Synapse server where people have their clusters. `http` only on the same machine or a private network |
 | `SYNAPSE_MCP_DASHBOARD` | see below | Address of the dashboard where people sign in |
 | `SYNAPSE_MCP_CLIENTS` | Claude and Claude Code | Client ID Metadata Documents of the applications that may ask for access, separated by commas |
+| `SYNAPSE_MCP_STATE` | nothing, `/data` in the image | Folder that keeps the grants over a restart. In a container, mount a volume there |
 | `SYNAPSE_MCP_HOST`, `SYNAPSE_MCP_PORT` | `127.0.0.1`, `8765` | Address to bind |
 
 How people sign in depends on the dashboard:
@@ -368,9 +371,9 @@ How people sign in depends on the dashboard:
 The page without a dashboard uses the token once, to open a session, and does not store it. The cluster needs an owner: `synapse token --email` gives it one.
 
 - It is an OAuth 2.1 server: authorization code with PKCE `S256`, exact redirect addresses, resource indicators and no client registration.
-- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person connects again.
+- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access, except in the 30 seconds after its change: a repeated request then gets the same new refresh token. After 7 days the person connects again.
 - A request to connect can only be finished in the browser that started it, within 15 minutes, and after a click. Attempts are limited by address.
-- Grants live in the memory of one process and only digests of its tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
+- Grants live in the memory of one process, and two copies cannot share the load. `SYNAPSE_MCP_STATE` keeps them on disk too: digests of the tokens, and the session encrypted with the refresh token, which the server does not store. After a restart the application renews its access alone. **Without that folder, or without a volume for it, a restart asks everyone to connect again.**
 - It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES`, `SYNAPSE_MCP_PROJECTS` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
 - It needs a proxy with TLS in front, which must add the address of the person to the end of `X-Forwarded-For`. The [`Dockerfile`](https://github.com/synapseclouddev/synapse-mcp/blob/main/Dockerfile) runs it.
 

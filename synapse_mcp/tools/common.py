@@ -62,8 +62,10 @@ TaskId = Annotated[int, Field(ge=0, description="task_id of the task, from the t
 Folder = Annotated[
     str | None,
     Field(
-        description="Project folder of this computer to start in, inside SYNAPSE_MCP_PROJECTS. `.` is the first "
-        "one. Only new and changed files travel, without secrets. The hosted server cannot read it: use project"
+        description="Folder to start in. The local server takes any folder you can read: an absolute path, "
+        "`~` or a path relative to where the server runs. With SYNAPSE_MCP_PROJECTS set, only inside those "
+        "folders, and `.` is the first one. Only new and changed files travel, without secrets. The hosted "
+        "server cannot read your computer: use project"
     ),
 ]
 Project = Annotated[

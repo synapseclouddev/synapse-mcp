@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -5,7 +6,8 @@ import pytest
 from mcp import Client
 from mcp.server import MCPServer
 
-from tests.fake import LOG, FakeSynapse
+from synapse_mcp.cluster import Cluster
+from tests.fake import LOG, TOKEN, FakeSynapse
 from tests.test_tools import call, refuse
 
 pytestmark = pytest.mark.anyio
@@ -125,3 +127,26 @@ async def test_a_running_task_says_where_it_is_and_what_it_prints(
 
     assert (task["agent"], task["log_tail"]) == ("desk", LOG)
     assert task["elapsed_ms"] > 0
+
+
+async def test_waiting_reads_less_and_less(
+    server: MCPServer, synapse: FakeSynapse, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0.0]
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += seconds
+
+    await call(server, "jobs_run", command="make")
+    synapse.status = "running"
+    monkeypatch.setattr("synapse_mcp.cluster.POLL_SECS", 1.0)
+    monkeypatch.setattr("synapse_mcp.cluster.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr("synapse_mcp.cluster.anyio", SimpleNamespace(sleep=sleep))
+
+    cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
+    job = await cluster.job(synapse.tasks[0]["job_id"], wait=20)
+
+    assert not job["finished"]
+    assert slept == [1.0, 1.5, 2.25, 3.375, 5.0, 5.0, 1.875]

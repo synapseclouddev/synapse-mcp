@@ -27,18 +27,36 @@ DOWNLOADS = 4
 SHOWN = 32 << 10
 
 
+def _shown(node: dict[str, Any]) -> dict[str, Any]:
+    shown = {key: value for key, value in node.items() if key not in HIDDEN}
+
+    if "installs" not in shown:
+        return shown
+
+    latest = {one["tool"]: one for one in sorted(shown["installs"], key=lambda one: one["requested_ms"])}
+    found = {tool["name"] for tool in shown.get("tools", [])}
+
+    installs = [
+        {key: value for key, value in one.items() if key != "requested_by"}
+        for tool, one in latest.items()
+        if one["state"] != "failed" or tool not in found
+    ]
+
+    return {**shown, "installs": installs}
+
+
 def register(server: MCPServer, cluster: Cluster) -> None:
     @tool(server, "List machines", READ)
     async def nodes_list() -> dict[str, Any]:
         """List the machines of the cluster with their system, labels, tools, memory, state and current use.
 
-        `installs` has the state and log of the tools asked with nodes_install.
+        `installs` has the state and log of the latest install of each tool asked with nodes_install.
 
         Commands run only where shell is true, and in containers only where the label docker is. A drained machine takes no new work.
         """
         nodes = await cluster.nodes()
 
-        return {"nodes": [{k: v for k, v in node.items() if k not in HIDDEN} for node in nodes]}
+        return {"nodes": [_shown(dict(node)) for node in nodes]}
 
     @tool(server, "Read a job", READ)
     async def jobs_get(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:

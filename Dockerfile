@@ -17,11 +17,12 @@ RUN poetry build --format wheel \
 
 FROM python:3.13-slim-bookworm
 
-RUN useradd --create-home --uid 10001 synapse
+RUN useradd --create-home --uid 10001 synapse \
+    && install --directory --owner synapse --group synapse --mode 0700 /data
 
 COPY --from=build /app/.venv /app/.venv
 
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 SYNAPSE_MCP_STATE=/data
 
 USER synapse
 EXPOSE 8765

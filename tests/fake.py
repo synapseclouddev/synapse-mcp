@@ -39,6 +39,7 @@ class FakeSynapse:
         self.drained: dict[str, bool] = {}
         self.installed: list[tuple[str, str]] = []
         self.revoked: list[str] = []
+        self.node: dict[str, Any] = {}
         self.files: dict[str, bytes] = {}
         self.uploads: list[int] = []
         self.projects: dict[str, list[dict[str, Any]]] = {}
@@ -102,7 +103,7 @@ class FakeSynapse:
             case "GET", ["nodes"]:
                 node = {"name": "desk", "state": "online", "shell": True, "history": [1], "reputation": []}
 
-                return httpx2.Response(200, json=[node])
+                return httpx2.Response(200, json=[{**node, **self.node}])
 
             case "POST", ["files", "missing"]:
                 shas = json.loads(request.content)["shas"]

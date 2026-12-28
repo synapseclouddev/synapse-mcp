@@ -55,6 +55,7 @@ class OAuthConfig:
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
     clients: tuple[str, ...] = CLIENTS
+    state: Path | None = None
 
     @property
     def resource(self) -> str:
@@ -137,6 +138,7 @@ def read_oauth_config(
 
     url = _reachable(env.get("SYNAPSE_URL") or DEFAULT_URL, "SYNAPSE_URL")
     dashboard = env.get("SYNAPSE_MCP_DASHBOARD", "").strip()
+    state = env.get("SYNAPSE_MCP_STATE", "").strip()
 
     if not dashboard and _origin(url) == _origin(DEFAULT_URL):
         dashboard = DEFAULT_DASHBOARD
@@ -148,6 +150,7 @@ def read_oauth_config(
         host=host or env.get("SYNAPSE_MCP_HOST") or DEFAULT_HOST,
         port=port or _port(env),
         clients=_list(env, "SYNAPSE_MCP_CLIENTS") or CLIENTS,
+        state=Path(state).expanduser() if state else None,
     )
 
 

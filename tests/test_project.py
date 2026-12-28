@@ -220,6 +220,64 @@ async def test_only_the_named_folders_are_sent(server: MCPServer, synapse: FakeS
     assert "synapsecloud-mcp push" in await refuse(hosted, "jobs_run", command="make", folder=".")
 
 
+def local_server(synapse: FakeSynapse, projects: tuple[Path, ...] = ()) -> MCPServer:
+    cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
+
+    return create_server(cluster, Files(None, projects, local=True))
+
+
+@pytest.mark.parametrize("form", ["absolute", "home", "relative"])
+async def test_the_local_server_sends_any_folder(
+    synapse: FakeSynapse, folder: Path, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    monkeypatch.setenv("HOME", str(folder.parent))
+    monkeypatch.chdir(folder.parent)
+    name = {"absolute": str(folder), "home": "~/project", "relative": "project"}[form]
+
+    answer = await call(local_server(synapse), "jobs_run", command="make", folder=name)
+
+    assert answer["sent"]["files"] == 3
+
+
+async def test_the_local_server_keeps_the_named_limit(synapse: FakeSynapse, folder: Path) -> None:
+    server = local_server(synapse, (folder / "src",))
+
+    assert "outside" in await refuse(server, "jobs_run", command="make", folder=str(folder))
+    assert not synapse.requests
+
+
+@pytest.mark.parametrize("name", [".ssh", ".aws/sso", ".SSH", "link"])
+async def test_directories_of_credentials_are_not_sent(
+    synapse: FakeSynapse, tmp_path: Path, name: str
+) -> None:
+    write(tmp_path, {".ssh/config": "x", ".aws/sso/config": "x", ".SSH/config": "x"})
+    (tmp_path / "link").symlink_to(tmp_path / ".ssh")
+
+    message = await refuse(local_server(synapse), "jobs_run", command="make", folder=str(tmp_path / name))
+
+    assert "credentials" in message
+    assert not synapse.requests
+
+
+async def test_the_local_server_leaves_secrets_out(synapse: FakeSynapse, folder: Path) -> None:
+    write(folder, {".env": "A=1", ".aws/config": "x"})
+
+    answer = await call(local_server(synapse), "jobs_run", command="make", folder=str(folder))
+
+    assert set(answer["sent"]["left_out"]) == {".env", ".aws/config"}
+
+
+async def test_a_server_for_others_says_what_to_do(synapse: FakeSynapse, folder: Path) -> None:
+    cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
+    server = create_server(cluster, Files(None))
+
+    message = await refuse(server, "jobs_run", command="make", folder=str(folder))
+
+    assert "install the local server" in message
+    assert "uvx synapsecloud-mcp push" in message
+    assert not synapse.requests
+
+
 async def test_an_old_server_is_named(server: MCPServer, synapse: FakeSynapse) -> None:
     synapse.failures = [httpx2.Response(200, json={}), httpx2.Response(404)]
 
