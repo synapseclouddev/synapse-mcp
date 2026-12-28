@@ -1,6 +1,6 @@
 import re
 from fnmatch import fnmatchcase
-from pathlib import PurePosixPath
+from pathlib import PurePath, PurePosixPath
 
 NAMES = (
     ".env", ".env.*", "*.env", ".envrc",
@@ -42,6 +42,11 @@ def secret_name(path: str) -> bool:
         return False
 
     return any(fnmatchcase(name, pattern) for pattern in NAMES)
+
+
+def secret_folder(path: PurePath) -> bool:
+    """Whether this folder is, or is inside, one that holds credentials."""
+    return any(part.lower() in FOLDERS for part in path.parts)
 
 
 def secret_content(content: bytes) -> str | None:

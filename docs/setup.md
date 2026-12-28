@@ -14,7 +14,7 @@ The files of this guide then hold no token and no address. To create a cluster f
 
 - They run the published package `synapsecloud-mcp`. To use a clone, replace the arguments with `--from`, its absolute path and `synapse-mcp`.
 - A login is read when the server starts. After a new login, restart the assistant.
-- To let the assistant send a project, add an `env` object to the server with `SYNAPSE_MCP_PROJECTS` set to the absolute path of the folder. See [Project folders](https://github.com/synapseclouddev/synapse-mcp/blob/main/README.md#project-folders).
+- The assistant can send any folder that you can read as a project. To limit it to some, add an `env` object to the server with `SYNAPSE_MCP_PROJECTS` set to their absolute paths. See [Project folders](https://github.com/synapseclouddev/synapse-mcp/blob/main/README.md#project-folders).
 - To let the assistant read inputs and save results, add an `env` object to the server with `SYNAPSE_MCP_FILES` set to the absolute path of a directory. Create an empty one for this. Do not use your home, a project or a directory that holds keys or settings: tools can send any file in it to the cluster and add new ones.
 - Leave approvals on for the tools that run commands or revoke machines.
 - To add a machine, ask the assistant for the commands and run `uvx synapsecloud-mcp join-token` for the secret. Read [the risk](../README.md#machines) before you let a tool return it.
