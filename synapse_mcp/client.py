@@ -130,6 +130,9 @@ class Client:
     async def job(self, job_id: str) -> dict[str, Any]:
         return dict(await self._json("GET", f"/v1/jobs/{segment(job_id)}"))
 
+    async def job_history(self, job_id: str) -> dict[str, Any]:
+        return dict(await self._json("GET", f"/v1/history/{segment(job_id)}"))
+
     async def cancel_job(self, job_id: str) -> None:
         await self._request("POST", f"/v1/jobs/{segment(job_id)}/cancel")
 

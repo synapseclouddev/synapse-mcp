@@ -98,6 +98,20 @@ async def with_errors(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
     return {**job, "errors": errors} if errors else job
 
 
+async def with_times(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
+    """Adds when the job was created, started and finished."""
+    return {**job, **await cluster.times(job["job_id"])}
+
+
+async def with_stage_times(cluster: Cluster, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Adds to each stage that was started when its job was created, started and finished."""
+    for stage in workflow["stages"]:
+        if stage.get("job_id"):
+            stage.update(await cluster.times(stage["job_id"]))
+
+    return workflow
+
+
 async def with_running(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
     """Adds the machine, the time and the last lines of the log of the first tasks that run."""
     running = [task for task in job["tasks"] if task["status"] == "running"]
