@@ -373,3 +373,26 @@ async def test_saves_the_files_of_a_job_a_few_at_a_time(
     assert [Path(file).name for file in saved["files"]] == list(synapse.outputs)
     assert (root / "all/9.txt").read_bytes() == b"9"
     assert "already exists" in await refuse(server, "jobs_save", job_id=job["job_id"], path="all")
+
+
+async def test_machines_show_the_latest_install_of_each_tool(server: MCPServer, synapse: FakeSynapse) -> None:
+    def install(tool: str, state: str, at: int) -> dict[str, Any]:
+        return {"tool": tool, "state": state, "requested_ms": at, "requested_by": "owner@example.com, from x"}
+
+    synapse.node = {
+        "tools": [{"name": "go"}],
+        "installs": [
+            install("node", "failed", 1),
+            install("go", "failed", 2),
+            install("node", "succeeded", 3),
+            install("ruby", "failed", 4),
+        ],
+    }
+
+    node = (await call(server, "nodes_list"))["nodes"][0]
+
+    assert [(one["tool"], one["state"]) for one in node["installs"]] == [
+        ("node", "succeeded"),
+        ("ruby", "failed"),
+    ]
+    assert "owner@example.com" not in str(node)
