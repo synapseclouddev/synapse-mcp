@@ -44,7 +44,7 @@ On a Free, Pro or Max plan:
 On a Team or Enterprise plan, an owner first adds the same address in **Organization settings**, **Connectors**. Then each person connects with their own account and reaches only their own cluster.
 
 - Leave the tools that run commands or change machines on **Needs approval**, and read each command before you allow it.
-- Access ends after 7 days, when you disconnect or when you change your password. Choose **Connect** again.
+- Access ends after 7 days, when you disconnect or when you change your password. Choose **Connect** again. Until then the assistant renews it alone every 15 minutes, also after an update of the hosted server, and a refusal says when the access ended.
 - Choose **Continue** only when you started the connection yourself. It gives the application control of the machines of your cluster.
 - To end every session at once, change the password in the dashboard.
 - The hosted server reaches only clusters on `server.synapsecloud.dev`. For another, see [Your own server](#your-own-server).

@@ -663,6 +663,44 @@ def test_a_restart_signs_nobody_out(tmp_path: Path) -> None:
         assert again.refresh(fresh["refresh_token"]).status_code == 200
 
 
+def test_a_sign_in_made_before_tokens_told_their_end_survives_an_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def old(prefix: str, key: str, _: float) -> tuple[str, str]:
+        token = f"{prefix}{key}_{'x' * 43}"
+
+        return token, hashlib.sha256(token.encode()).hexdigest()
+
+    synapse = Synapse()
+
+    with monkeypatch.context() as patch, running(DASHBOARD, synapse, tmp_path) as before:
+        patch.setattr("synapse_mcp.oauth.grants._create", old)
+        tokens = before.tokens()
+
+    with running(DASHBOARD, synapse, tmp_path) as after:
+        fresh = after.refresh(tokens["refresh_token"]).json()
+
+        assert after.machine(fresh["access_token"]) == "ana@example.com"
+
+
+def test_a_long_session_renews_its_access_over_restarts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    synapse = Synapse()
+    clock = time.time()
+
+    with running(DASHBOARD, synapse, tmp_path) as service:
+        tokens = service.tokens()
+
+    for hours in range(12, 7 * 24, 12):
+        monkeypatch.setattr("time.time", lambda now=clock + hours * 3600: now)
+
+        with running(DASHBOARD, synapse, tmp_path) as service:
+            tokens = service.refresh(tokens["refresh_token"]).json()
+
+            assert service.machine(tokens["access_token"]) == "ana@example.com"
+
+
 def test_without_a_folder_a_restart_ends_the_access() -> None:
     synapse = Synapse()
 
@@ -768,6 +806,42 @@ def test_does_not_start_with_a_folder_it_cannot_write(tmp_path: Path) -> None:
         State(path)
 
 
+def test_a_refusal_says_when_the_access_ended(service: Service, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = 1_800_000_000
+    monkeypatch.setattr("time.time", lambda: clock)
+    tokens = service.tokens()
+
+    monkeypatch.setattr("time.time", lambda: clock + 901)
+    response = service.rpc(tokens["access_token"])
+    reason = response.json()["error_description"]
+
+    assert response.status_code == 401
+    assert reason.startswith("the access expired at 2027-01-15 08:15 UTC: refresh it")
+    assert f'error_description="{reason}"' in response.headers["www-authenticate"]
+    assert "resource_metadata=" in response.headers["www-authenticate"]
+
+    fresh = service.refresh(tokens["refresh_token"]).json()
+    service.http.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})
+
+    def refused() -> str:
+        return str(service.refresh(fresh["refresh_token"]).json()["error_description"])
+
+    assert refused().startswith("the sign-in ended before 2027-01-22 08:00 UTC, when it would expire")
+
+    monkeypatch.setattr("time.time", lambda: clock + 7 * 24 * 3600)
+
+    assert refused().startswith("the sign-in expired at 2027-01-22 08:00 UTC: connect Synapse again")
+
+
+@pytest.mark.parametrize("token", ["syn_mcp_refresh_x", 'syn_mcp_refresh_"', "x"])
+def test_a_refusal_repeats_nothing_of_an_unknown_token(service: Service, token: str) -> None:
+    answer = service.refresh(token).json()
+
+    assert answer["error"] == "invalid_grant"
+    assert answer["error_description"].endswith("connect Synapse again in the settings of the assistant")
+    assert token not in answer["error_description"].split()
+
+
 def test_a_client_document_that_fails_does_not_refuse_the_client() -> None:
     def failing(_: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500)
@@ -851,6 +925,7 @@ def test_a_session_ended_on_the_server_ends_the_access(service: Service) -> None
 
     assert result["isError"] is True
     assert "connect Synapse again" in result["content"][0]["text"]
+    assert re.search(r"this one until \d{4}-\d\d-\d\d \d\d:\d\d UTC", result["content"][0]["text"])
     assert service.rpc(tokens["access_token"]).status_code == 401
 
 

@@ -1,3 +1,4 @@
+import json
 import logging
 
 import httpx2
@@ -8,9 +9,11 @@ from mcp.server.auth.middleware.client_auth import ClientAuthenticator
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import RequestBodyLimitMiddleware, TransportSecuritySettings
 from starlette.applications import Starlette
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route, request_response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from synapse_mcp import __version__
 from synapse_mcp.client import Client
@@ -20,7 +23,7 @@ from synapse_mcp.files import Files
 from synapse_mcp.http import LOOPBACK
 from synapse_mcp.oauth.authorize import Authorize
 from synapse_mcp.oauth.clients import RETRY_SECS, SCOPE, Clients
-from synapse_mcp.oauth.grants import Grants
+from synapse_mcp.oauth.grants import ACCESS, Grants, refusal
 from synapse_mcp.oauth.session import SessionCluster
 from synapse_mcp.oauth.state import State
 from synapse_mcp.server import create_server
@@ -29,6 +32,48 @@ from synapse_mcp.telemetry import Traced
 DOCUMENTATION = "https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md"
 ORIGINS = ("https://claude.ai", "https://claude.com")
 MAX_FORM = 64 << 10
+REFUSED = "Authentication required"
+
+
+class Explained:
+    """Tells in the refusal of an access token when it ended."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        given = Headers(scope=scope).get("authorization", "") if scope["type"] == "http" else ""
+        token = given[len("Bearer ") :]
+
+        if not token.startswith(ACCESS):
+            await self._app(scope, receive, send)
+
+            return
+
+        start: Message = {}
+
+        async def explain(message: Message) -> None:
+            nonlocal start
+
+            if message["type"] == "http.response.start" and message["status"] == 401:
+                start = message
+
+                return
+
+            if start:
+                reason = refusal(token)
+                message = {**message, "body": message["body"].replace(REFUSED.encode(), reason.encode())}
+
+                headers = MutableHeaders(raw=start["headers"])
+                headers["www-authenticate"] = headers["www-authenticate"].replace(REFUSED, reason)
+                headers["content-length"] = str(len(message["body"]))
+
+                await send(start)
+                start = {}
+
+            await send(message)
+
+        await self._app(scope, receive, explain)
 
 
 def create_app(
@@ -110,7 +155,8 @@ def create_app(
 
     async def token(request: Request) -> Response:
         """Answers 503, and not that the client is unknown, which makes it drop its tokens."""
-        address = str((await request.form()).get("client_id", ""))
+        form = await request.form()
+        address = str(form.get("client_id", ""))
 
         if address in config.clients and await clients.get(address) is None:
             return JSONResponse(
@@ -120,6 +166,14 @@ def create_app(
             )
 
         response: Response = await tokens.handle(request)
+
+        if form.get("grant_type") == "refresh_token" and response.status_code == 400:
+            answer = json.loads(bytes(response.body))
+
+            if answer["error"] == "invalid_grant":
+                answer["error_description"] = refusal(str(form.get("refresh_token", "")))
+
+                return JSONResponse(answer, 400, {"Cache-Control": "no-store", "Pragma": "no-cache"})
 
         return response
 
@@ -136,6 +190,8 @@ def create_app(
     for path, handler, methods in handlers:
         endpoint = RequestBodyLimitMiddleware(request_response(handler), MAX_FORM)
         app.router.routes.append(Route(path, endpoint=endpoint, methods=methods))
+
+    app.add_middleware(Explained)
 
     return app
 
