@@ -9,7 +9,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import RequestBodyLimitMiddleware, TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route, request_response
 
 from synapse_mcp import __version__
@@ -19,9 +19,10 @@ from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.http import LOOPBACK
 from synapse_mcp.oauth.authorize import Authorize
-from synapse_mcp.oauth.clients import SCOPE, Clients
+from synapse_mcp.oauth.clients import RETRY_SECS, SCOPE, Clients
 from synapse_mcp.oauth.grants import Grants
 from synapse_mcp.oauth.session import SessionCluster
+from synapse_mcp.oauth.state import State
 from synapse_mcp.server import create_server
 from synapse_mcp.telemetry import Traced
 
@@ -52,9 +53,11 @@ def create_app(
         finally:
             await client.aclose()
 
-    grants = Grants(Clients(config.clients, documents), config.resource, end)
+    clients = Clients(config.clients, documents)
+    grants = Grants(clients, config.resource, end, State(config.state))
     authorize = Authorize(grants, config, synapse)
     authenticator = ClientAuthenticator(grants)
+    tokens = TokenHandler(grants, authenticator)
 
     server = create_server(
         SessionCluster(config.url, grants, synapse),
@@ -105,11 +108,24 @@ def create_app(
     async def about(_: Request) -> JSONResponse:
         return JSONResponse({"service": "synapse-mcp", "version": __version__, "mcp": config.resource})
 
+    async def token(request: Request) -> Response:
+        """Answers 503, and not that the client is unknown, which makes it drop its tokens."""
+        address = str((await request.form()).get("client_id", ""))
+
+        if address in config.clients and await clients.get(address) is None:
+            return JSONResponse(
+                {"error": "temporarily_unavailable"},
+                503,
+                {"Cache-Control": "no-store", "Retry-After": str(RETRY_SECS)},
+            )
+
+        return await tokens.handle(request)
+
     handlers = (
         ("/authorize", authorize.handle, ["GET", "POST"]),
         ("/connect/{request}", authorize.describe, ["GET"]),
         ("/connected", authorize.finish, ["GET"]),
-        ("/token", TokenHandler(grants, authenticator).handle, ["POST"]),
+        ("/token", token, ["POST"]),
         ("/revoke", RevocationHandler(grants, authenticator).handle, ["POST"]),
         ("/.well-known/oauth-authorization-server", describe, ["GET"]),
         ("/", about, ["GET"]),
