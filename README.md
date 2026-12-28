@@ -311,6 +311,7 @@ The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/sy
 | `SYNAPSE_MCP_SHOW_JOIN_TOKEN` | off | `1` lets `nodes_add` return the join token. Read [the risk](#machines) first |
 | `SYNAPSE_MCP_FILES` | none | The one directory that tools may read inputs from and save results to. Without it, file paths are refused. Use a directory made only for this, never your home or a project |
 | `SYNAPSE_MCP_PROJECTS` | none | [Project folders](#project-folders) that tools may send, never write to, separated by `:`, or by `;` on Windows. `SYNAPSE_MCP_FILES` may be sent too |
+| `SENTRY_DSN` | none | Reports errors to that Sentry project, without messages, arguments, results or anything that identifies you. [What is sent](https://github.com/synapseclouddev/synapse-mcp/blob/main/PRIVACY.md#error-reports) |
 
 For the HTTP transport:
 
