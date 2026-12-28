@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.12.0 — 2026-12-28
+
+### Features
+- **tools:** ask for free disk, delete finished files and report low storage (synapse#385) (#81)
+- **tools:** run work from a Git repository and ref (synapse#289) (#79)
+
+### Bug Fixes
+- **project:** send the .pem files that hold only certificates (synapse#362) (#78)
+
+### Chores
+- set the version files to 0.12.0 (#24) (#82)
+
 ## v0.11.1 — 2026-12-28
 
 ### Features
