@@ -129,6 +129,40 @@ async def test_names_of_secrets(path: str, secret: bool) -> None:
     assert secret_name(path) is secret
 
 
+def pem(*kinds: str) -> str:
+    return "".join(f"-----BEGIN {kind}-----\n{'MIIB' * 12}\n-----END {kind}-----\n" for kind in kinds)
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "reason"),
+    [
+        ("certs/root.pem", pem("CERTIFICATE"), None),
+        ("certs/Bundle.PEM", "# roots\n" + pem("CERTIFICATE", "X509 CRL", "PUBLIC KEY"), None),
+        ("certs/both.pem", pem("CERTIFICATE", "PRIVATE " + "KEY"), "has a private key"),
+        ("certs/short.pem", "-----BEGIN PRIVATE " + "KEY-----\nAA\n", "its name is one of a secret"),
+        (
+            "certs/cut.pem",
+            pem("CERTIFICATE") + "BEGIN RSA PRIVATE " + "KEY\nAA\n",
+            "its name is one of a secret",
+        ),
+        ("certs/other.pem", pem("CERTIFICATE", "SOMETHING"), "its name is one of a secret"),
+        ("certs/empty.pem", "", "its name is one of a secret"),
+        ("id_rsa.pem", pem("CERTIFICATE"), "its name is one of a secret"),
+        (".aws/root.pem", pem("CERTIFICATE"), "its name is one of a secret"),
+        ("server.key", pem("CERTIFICATE"), "its name is one of a secret"),
+    ],
+)
+async def test_only_public_certificates_travel(
+    folder: Path, name: str, content: str, reason: str | None
+) -> None:
+    write(folder, {name: content})
+
+    found = scan(folder, LIMIT)
+
+    assert found.left_out.get(name) == reason
+    assert (name in [file.path for file in found.files]) is (reason is None)
+
+
 @pytest.mark.parametrize(
     ("path", "secret"),
     [
@@ -364,3 +398,4 @@ def test_push_prints_only_the_project(
 
     assert printed.out.split() == list(synapse.projects)
     assert "Left out .env" in printed.err
+    assert "Left out in all: 1." in printed.err

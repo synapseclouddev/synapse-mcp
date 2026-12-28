@@ -159,7 +159,7 @@ Then ask, for example, "run the tests of this project on the cluster". `jobs_run
 
 - **Only changes travel.** The server keeps each file once, and the machine keeps what it had.
 - **Git chooses the files:** the tracked ones and the new ones that `.gitignore` does not name. It needs `git` on this computer, and the folder does not need to be a repository.
-- **Secrets stay here**, even when Git tracks them: files with names such as `.env`, `*.pem` or `id_ed25519`, and files with a private key or a known kind of token. Links and files above the upload limit stay too. The answer names each file left out in `sent`. This is a safety net and does not know every secret: keep them out of the project.
+- **Secrets stay here**, even when Git tracks them: files with names such as `.env`, `*.key` or `id_ed25519`, and files with a private key or a known kind of token. A `.pem` file travels only when all its blocks are certificates, revocation lists or public keys. Links and files above the upload limit stay too. The answer names the files left out in `sent.left_out` and counts them in `sent.left_out_total`: a run that needs one can fail or give another result. This is a safety net and does not know every secret: keep them out of the project.
 
 The hosted server and the [HTTP transport](#http-transport) do not have this: the hosted server cannot read your computer, and the HTTP transport reads only the folders in `SYNAPSE_MCP_PROJECTS` and `SYNAPSE_MCP_FILES`. Install the local server, or send the folder from a terminal and give the assistant the id it prints:
 
