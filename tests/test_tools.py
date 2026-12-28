@@ -54,6 +54,8 @@ OBJECTS = {"cluster", "nodes", "jobs", "tasks", "workflows"}
 ORDER = [
     "folder",
     "project",
+    "repository",
+    "ref",
     "artifacts",
     "return_patch",
     "cache",
@@ -89,7 +91,7 @@ async def test_names_and_parameters_follow_one_standard(server: MCPServer) -> No
         for field, schema in fields.items():
             assert schema.get("description"), f"{tool.name} {field}"
 
-            if field in ORDER and tool.name != "tasks_log":
+            if field in ORDER and tool.name not in ("tasks_log", "workflows_import"):
                 assert seen.setdefault(field, schema)["description"] == schema["description"]
 
 

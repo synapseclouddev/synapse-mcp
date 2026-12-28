@@ -23,6 +23,7 @@ from synapse_mcp.config import (
 from synapse_mcp.errors import ServerError, SynapseError
 from synapse_mcp.models import FUEL, Placement, Stage, command_fields, command_labels, file_fields
 from synapse_mcp.project import BATCH_BYTES, Folder, ProjectFile, batches, pack, scan
+from synapse_mcp.repository import check_source, with_checkout, with_git
 from synapse_mcp.store import Store
 from synapse_mcp.testing import REPORTS, Runner, merge, read_report, suite
 from synapse_mcp.types import (
@@ -241,6 +242,8 @@ class Cluster:
         timeout_secs: int = 3600,
         wait_for_node: bool = False,
         project: str | None = None,
+        repository: str | None = None,
+        ref: str | None = None,
         artifacts: Sequence[str] = (),
         return_patch: bool = False,
         cache: str | None = None,
@@ -252,7 +255,8 @@ class Cluster:
 
         A finished job carries the end of its log, or its errors when it failed.
 
-        It starts in the folder of `project`, or in an empty one. The files that match `artifacts` and, with
+        It starts in the folder of `project`, in a copy of `repository` at `ref` that the machine fetches, or in
+        an empty one. The files that match `artifacts` and, with
         `return_patch`, a `changes.patch` become outputs of the task, also when the command fails. `cache`
         names a folder that stays on the machine between runs, at $SYNAPSE_CACHE.
 
@@ -261,10 +265,12 @@ class Cluster:
         if not command.strip():
             raise SynapseError("the command is empty")
 
+        check_source(repository, ref, project, return_patch)
+        command = with_checkout(command, repository, ref, image, shell)
+        placement = with_git(placement or Placement(), repository, image)
+
         task = {
-            **_command_task(
-                command, image, shell, env, placement or Placement(), timeout_secs, wait_for_node
-            ),
+            **_command_task(command, image, shell, env, placement, timeout_secs, wait_for_node),
             **file_fields(project, artifacts, return_patch, cache),
             **self._named(request_key),
         }
@@ -288,6 +294,8 @@ class Cluster:
         paths: Sequence[str] = (),
         parts: int | None = None,
         project: str | None = None,
+        repository: str | None = None,
+        ref: str | None = None,
         image: str | None = None,
         env: Mapping[str, str] | None = None,
         placement: Placement | None = None,
@@ -305,10 +313,12 @@ class Cluster:
         from 1, and SYNAPSE_SHARDS, and may write a JUnit report to synapse-report.xml. A finished job has
         `results`, and so has `test_results` later.
         """
-        placement = placement or Placement()
+        check_source(repository, ref, project, False)
+        placement = with_git(placement or Placement(), repository, image)
         split = suite(runner, command, setup, paths)
+        script = with_checkout(split.command, repository, ref, image)
         common = {
-            **_command_task(split.command, image, "sh", env, placement, timeout_secs, wait_for_node),
+            **_command_task(script, image, "sh", env, placement, timeout_secs, wait_for_node),
             **file_fields(project, [*split.artifacts, *artifacts], False, cache),
             "job_id": self._named(request_key)["job_id"],
         }
@@ -543,12 +553,19 @@ class Cluster:
         *,
         wait_for_node: bool = False,
         project: str | None = None,
+        repository: str | None = None,
+        ref: str | None = None,
         request_key: str | None = None,
         wait: float = 0,
         progress: Progress | None = None,
     ) -> Workflow:
-        """Run commands as stages that depend on each other. Each one starts in a new copy of `project`."""
+        """Run commands as stages that depend on each other.
+
+        Each one starts in a new copy of `project`, or of `repository` at `ref`.
+        """
         checked = [Stage.model_validate(stage) for stage in stages]
+        check_source(repository, ref, project, any(stage.return_patch for stage in checked))
+        checked = [_from_repository(stage, repository, ref) for stage in checked]
         common = {"wait_for_node": wait_for_node, **file_fields(project)}
         payload = [{**stage.payload(), **common} for stage in checked]
         body = {"stages": payload, **({"request_key": request_key} if request_key else {})}
@@ -678,6 +695,12 @@ def _command_task(
         "limits": {"memory_mb": placement.memory_mb, "fuel": 0, "timeout_secs": timeout_secs},
         "wait_for_node": wait_for_node,
     }
+
+
+def _from_repository(stage: Stage, repository: str | None, ref: str | None) -> Stage:
+    command = with_checkout(stage.command, repository, ref, stage.image, stage.shell)
+
+    return with_git(stage, repository, stage.image).model_copy(update={"command": command})
 
 
 def _pack(folder: Folder, files: Sequence[ProjectFile]) -> bytes:

@@ -74,6 +74,22 @@ Project = Annotated[
     ProjectId | None,
     Field(description="Folder sent before: the project of an earlier answer or of `synapsecloud-mcp push`"),
 ]
+Repository = Annotated[
+    str | None,
+    Field(
+        description="Code pushed to Git to start in, in place of folder or project: owner/name on GitHub, or an "
+        "https or ssh address with no credentials in it. Each machine fetches it with its own Git and its "
+        "own access, without history or submodules, and deletes the copy at the end. The machine, or the "
+        "image, needs git"
+    ),
+]
+Ref = Annotated[
+    str | None,
+    Field(
+        description="Branch, tag or full commit hash of repository. Default: the default branch. Parts and "
+        "stages fetch on their own: give a commit hash when all must see the same code"
+    ),
+]
 WaitForNode = Annotated[
     bool, Field(description="Queue the work even if no connected machine can run it. Otherwise it is refused")
 ]
