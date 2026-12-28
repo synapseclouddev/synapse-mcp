@@ -255,6 +255,32 @@ async def test_a_job_is_answered_without_times(synapse: FakeSynapse) -> None:
     assert await cluster.times("job") == {}
 
 
+@pytest.mark.parametrize(
+    ("waiting", "expected"),
+    [
+        ({"nodes": []}, "a machine: none is connected"),
+        (
+            {"nodes": [{"node": "desk", "lacks": ["a free task slot", "a tool: cargo"]}]},
+            "desk: a free task slot, a tool: cargo",
+        ),
+        (
+            {"nodes": [{"node": "desk", "lacks": []}]},
+            "desk: nothing: it takes the task when it next asks for work",
+        ),
+        ({"nodes": [], "held": "the application reached its limit"}, "the application reached its limit"),
+    ],
+)
+async def test_a_pending_task_says_what_it_waits_for(
+    server: MCPServer, synapse: FakeSynapse, waiting: dict[str, Any], expected: str
+) -> None:
+    synapse.status = "pending"
+    synapse.waiting = waiting
+    job = await call(server, "jobs_run", command="make")
+    read = await call(server, "jobs_get", job_id=job["job_id"])
+
+    assert [task["waits_for"] for task in read["tasks"]] == [expected]
+
+
 async def test_reads_outputs(server: MCPServer) -> None:
     text = await call(server, "tasks_output", task_id=1, name="out.txt")
     binary = await call(server, "tasks_output", task_id=1, name="out.bin")
