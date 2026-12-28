@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -33,6 +34,8 @@ MAX_ACCESS = 20
 CODE = "syn_mcp_code_"
 ACCESS = "syn_mcp_access_"
 REFRESH = "syn_mcp_refresh_"  # noqa: S105
+ENDS = re.compile(r"[0-9a-f]{32}_([0-9]{10})_[A-Za-z0-9_-]{43}")
+AGAIN = "connect Synapse again in the settings of the assistant"
 
 logger = logging.getLogger(__name__)
 
@@ -112,8 +115,8 @@ class Grants(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, A
     def open(self, client_id: str, session: str, challenge: str, redirect_uri: str) -> str:
         """Returns the authorization code of a new grant."""
         key = secrets.token_hex(16)
-        code, digest = _create(CODE, key)
         now = time.time()
+        code, digest = _create(CODE, key, now + CODE_SECS)
 
         self._grants[key] = Grant(
             client_id=client_id,
@@ -131,6 +134,16 @@ class Grants(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, A
         grant = self._live(key or "")
 
         return grant.session if grant else None
+
+    def signed_out(self, key: str | None) -> str:
+        """Says why a call has no session anymore."""
+        grant = self._live(key or "")
+        until = f", this one until {_date(grant.expires)}," if grant else ""
+
+        return (
+            f"the session ended: a sign-in lasts 7 days{until} and ends sooner "
+            f"when it is disconnected or the password changes. To go on, {AGAIN}"
+        )
 
     def forget(self, key: str) -> None:
         self._grants.pop(key, None)
@@ -250,7 +263,7 @@ class Grants(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, A
         await self._revoke(cast(str, token.subject), "the application asked for it")
 
     def _issue(self, key: str, grant: Grant, used: str = "") -> OAuthToken:
-        refresh, digest = _create(REFRESH, key)
+        refresh, digest = _create(REFRESH, key, grant.expires)
         bound = _bound(key, grant)
 
         if used:
@@ -274,8 +287,8 @@ class Grants(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, A
 
     def _answer(self, key: str, grant: Grant, refresh: str) -> OAuthToken:
         now = time.time()
-        access, digest = _create(ACCESS, key)
         expires = min(now + ACCESS_SECS, grant.expires)
+        access, digest = _create(ACCESS, key, expires)
         valid = [(held, until) for held, until in grant.access.items() if until > now]
 
         grant.access = dict([*valid[-MAX_ACCESS + 1 :], (digest, expires)])
@@ -336,8 +349,27 @@ class Grants(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToken, A
             await self._end(grant.session)
 
 
-def _create(prefix: str, key: str) -> tuple[str, str]:
-    token = f"{prefix}{key}_{secrets.token_urlsafe(32)}"
+def refusal(token: str) -> str:
+    """Says when a refused token ended. The token tells it, so that this works without its grant."""
+    kind = REFRESH if token.startswith(REFRESH) else ACCESS
+    name, remedy = ("sign-in", AGAIN) if kind == REFRESH else ("access", f"refresh it, or {AGAIN}")
+    ends = ENDS.fullmatch(token.removeprefix(kind))
+
+    if ends is None:
+        return f"the {name} is not valid: {remedy}"
+
+    if int(ends[1]) <= time.time():
+        return f"the {name} expired at {_date(int(ends[1]))}: {remedy}"
+
+    return f"the {name} ended before {_date(int(ends[1]))}, when it would expire: {remedy}"
+
+
+def _date(moment: float) -> str:
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(moment))
+
+
+def _create(prefix: str, key: str, expires: float) -> tuple[str, str]:
+    token = f"{prefix}{key}_{int(expires)}_{secrets.token_urlsafe(32)}"
 
     return token, _digest(token)
 

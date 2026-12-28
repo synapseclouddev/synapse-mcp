@@ -12,7 +12,6 @@ from synapse_mcp.oauth.limits import Attempts
 
 CALLS = 600
 CALLS_WINDOW = 60
-SIGNED_OUT = "the session ended: connect Synapse again in the settings of the assistant"
 
 
 class SessionClient(Client):
@@ -36,7 +35,7 @@ class SessionClient(Client):
         session = self._grants.session(key)
 
         if key is None or session is None:
-            raise ServerError(401, SIGNED_OUT)
+            raise ServerError(401, self._grants.signed_out(key))
 
         if not self._calls.take(key):
             raise ServerError(429, "too many requests, wait a minute")
@@ -45,9 +44,10 @@ class SessionClient(Client):
         status, body = await super()._send(method, path, limit, {**options, "headers": headers})
 
         if status == 401:
+            reason = self._grants.signed_out(key)
             self._grants.forget(key)
 
-            raise ServerError(401, SIGNED_OUT)
+            raise ServerError(401, reason)
 
         return status, body
 
