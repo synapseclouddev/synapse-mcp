@@ -1,4 +1,5 @@
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from synapse_mcp.secrets import secret_content, secret_name
 from synapse_mcp.server import create_server
 from synapse_mcp.store import Store
 from tests.fake import TOKEN, FakeSynapse
+from tests.links import link
 from tests.test_tools import call, refuse
 
 pytestmark = pytest.mark.anyio
@@ -84,7 +86,9 @@ async def test_secrets_stay_here_even_when_git_tracks_them(folder: Path) -> None
     key = "-----BEGIN RSA PRIVATE " + "KEY-----\n" + "MIIEpAIBAAKCAQEAabcdefgh" * 2
     write(folder, {".env": "A=1", ".env.example": "A=", "deploy/id_ed25519": "x", "notes.txt": key})
     (folder / "big.bin").write_bytes(b"0" * (LIMIT + 1))
-    (folder / "link").symlink_to(folder.parent)
+    (folder.parent / "outside").mkdir()
+    (folder.parent / "outside/private.txt").write_text("private")
+    link(folder / "link", folder.parent / "outside")
     git(folder, "init", "--quiet")
     git(folder, "add", "--all")
     git(folder, "init", "--quiet", "inner")
@@ -92,12 +96,15 @@ async def test_secrets_stay_here_even_when_git_tracks_them(folder: Path) -> None
     found = scan(folder, LIMIT)
 
     assert [file.path for file in found.files] == [".env.example", ".gitignore", "main.py", "src/lib.py"]
+    behind = [path for path in found.left_out if path == "link" or path.startswith("link/")]
+
+    assert behind
+    assert {found.left_out.pop(path) for path in behind} == {"it is a link"}
     assert found.left_out == {
         ".env": "its name is one of a secret",
         "deploy/id_ed25519": "its name is one of a secret",
         "notes.txt": "has a private key",
         "big.bin": f"larger than {LIMIT} bytes",
-        "link": "it is a link",
         "inner/": "it is another repository",
     }
 
@@ -167,7 +174,7 @@ async def test_runs_in_a_folder_and_sends_only_changes(
 
     sent = {file["path"]: file for file in synapse.projects[task["project"]]}
 
-    assert sent["main.py"]["executable"] is True
+    assert sent["main.py"].get("executable", False) is (os.name != "nt")
     assert "executable" not in sent["long.txt"]
     assert sent["src/lib.py"]["sha"] == hashlib.sha256(b"x = 1").hexdigest()
 
@@ -208,7 +215,7 @@ async def test_a_plain_command_has_no_new_fields(server: MCPServer, synapse: Fak
 
 
 async def test_only_the_named_folders_are_sent(server: MCPServer, synapse: FakeSynapse, folder: Path) -> None:
-    (folder / "out").symlink_to(folder.parent)
+    link(folder / "out", folder.parent)
 
     for name in ("..", "/etc", "out", "a\0b"):
         await refuse(server, "jobs_run", command="make", folder=name)
@@ -231,6 +238,7 @@ async def test_the_local_server_sends_any_folder(
     synapse: FakeSynapse, folder: Path, monkeypatch: pytest.MonkeyPatch, form: str
 ) -> None:
     monkeypatch.setenv("HOME", str(folder.parent))
+    monkeypatch.setenv("USERPROFILE", str(folder.parent))
     monkeypatch.chdir(folder.parent)
     name = {"absolute": str(folder), "home": "~/project", "relative": "project"}[form]
 
@@ -251,7 +259,7 @@ async def test_directories_of_credentials_are_not_sent(
     synapse: FakeSynapse, tmp_path: Path, name: str
 ) -> None:
     write(tmp_path, {".ssh/config": "x", ".aws/sso/config": "x", ".SSH/config": "x"})
-    (tmp_path / "link").symlink_to(tmp_path / ".ssh")
+    link(tmp_path / "link", tmp_path / ".ssh")
 
     message = await refuse(local_server(synapse), "jobs_run", command="make", folder=str(tmp_path / name))
 
