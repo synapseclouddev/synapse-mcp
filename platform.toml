@@ -38,7 +38,7 @@ stages = ["mcp-production"]
 image = "ghcr.io/synapseclouddev/synapse-mcp"
 port = 8765
 health = "/"
-env = { SYNAPSE_MCP_PUBLIC_URL = "https://mcp.synapsecloud.dev" }
+env = { SYNAPSE_MCP_PUBLIC_URL = "https://mcp.synapsecloud.dev", SENTRY_DSN = "https://0b397bcda5831d127590c9b5bbca0b60@o4512676958371840.ingest.us.sentry.io/4512676965056512" }
 
 [services]
 domains = "platform"
