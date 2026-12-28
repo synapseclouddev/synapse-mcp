@@ -33,6 +33,7 @@ from synapse_mcp.tools.common import (
     Wait,
     WaitForNode,
     WorkflowId,
+    with_times,
 )
 from synapse_mcp.types import SentProject, Translation
 
@@ -182,21 +183,21 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         contents = {item.name: await read_source(files, item, f"input {item.name}") for item in items}
         content = module.sha or await read_source(files, module, "module")
 
-        return dict(
-            await cluster.submit(
-                content,
-                contents,
-                args=["/in", "/out"] if args is None else args,
-                batch_size=batch_size,
-                placement=placement,
-                timeout_secs=timeout_secs,
-                validate=validate_results,
-                wait_for_node=wait_for_node,
-                request_key=request_key,
-                wait=wait_secs,
-                progress=context.report_progress,
-            )
+        job = await cluster.submit(
+            content,
+            contents,
+            args=["/in", "/out"] if args is None else args,
+            batch_size=batch_size,
+            placement=placement,
+            timeout_secs=timeout_secs,
+            validate=validate_results,
+            wait_for_node=wait_for_node,
+            request_key=request_key,
+            wait=wait_secs,
+            progress=context.report_progress,
         )
+
+        return await with_times(cluster, dict(job))
 
     @tool(server, "Run a workflow", RUN)
     async def workflows_run(
