@@ -16,7 +16,7 @@ description: Runs several commands or container steps that depend on each other 
 ## Rules
 
 - When the server says that the access ended, the user connects Synapse again in the assistant. Never ask in the chat for what the user signs in with.
-- Each stage starts in a new copy of the project `folder`, or in an empty directory, maybe on another machine. To use files of an earlier stage, name them in its `artifacts` and name that stage in `files_from`: they arrive in `needs/<stage>/<shard>/`, where the shard is 1 when the stage has no `shards`.
+- Each stage starts in a new copy of the project `folder` or of `repository` at `ref`, or in an empty directory, maybe on another machine. To use files of an earlier stage, name them in its `artifacts` and name that stage in `files_from`: they arrive in `needs/<stage>/<shard>/`, where the shard is 1 when the stage has no `shards`.
 - `cache` names a folder that stays on each machine between runs, for dependencies. Commands find it in the variable `SYNAPSE_CACHE`.
 - `shards: 4` runs four copies. Each one finds its number, from 1, in the variable `SYNAPSE_SHARD`, and how many there are in `SYNAPSE_SHARDS`.
 - `when: always` runs a stage after a failure too, and `optional: true` keeps a failure from failing the workflow.

@@ -6,7 +6,7 @@ description: Splits a test suite over the machines of a Synapse cluster and repo
 # Run tests in parallel on Synapse
 
 1. Call `nodes_list`. A part runs on a machine with `shell` true that is not `drained`, and an `image` needs the label `docker`.
-2. Send the code with `folder`, or with the `project` of a folder sent before when the server is not on this computer. The hosted server cannot read a folder.
+2. Send the code with `folder`, or with the `project` of a folder sent before when the server is not on this computer. The hosted server cannot read a folder. For code that is already pushed, give `repository` and a commit hash as `ref` instead, so that every part tests the same code.
 3. Choose the `runner`:
 
 | `runner` | How it splits | Command when none is given |
