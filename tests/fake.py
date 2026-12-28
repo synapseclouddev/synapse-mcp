@@ -160,6 +160,9 @@ class FakeSynapse:
             case "GET", ["tasks", task]:
                 detail = {"task_id": int(task), "outputs": sorted(self.outputs), "events": [], "nodes": []}
 
+                if self.status == "running":
+                    detail |= {"agent": "desk", "events": [{"at_ms": 1, "kind": "started"}]}
+
                 return httpx2.Response(200, json=detail)
 
             case "POST", ["jobs", job, "cancel"]:

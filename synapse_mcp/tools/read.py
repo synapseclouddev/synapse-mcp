@@ -10,7 +10,17 @@ from synapse_mcp.cluster import Cluster
 from synapse_mcp.errors import SynapseError
 from synapse_mcp.files import Files
 from synapse_mcp.tools import tool
-from synapse_mcp.tools.common import READ, SAVE, JobId, OutputName, TaskId, Wait, WorkflowId, with_errors
+from synapse_mcp.tools.common import (
+    READ,
+    SAVE,
+    JobId,
+    OutputName,
+    TaskId,
+    Wait,
+    WorkflowId,
+    with_errors,
+    with_running,
+)
 
 HIDDEN = ("history", "reputation")
 DOWNLOADS = 4
@@ -34,11 +44,12 @@ def register(server: MCPServer, cluster: Cluster) -> None:
     async def jobs_get(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a job and of each of its tasks, with their outcome and output files.
 
-        When it failed, `errors` has the lines around the errors of the first tasks that failed.
+        When it failed, `errors` has the lines around the errors of the first tasks that failed. While tasks
+        run, the first ones carry their machine in `agent`, `elapsed_ms` and the end of the log in `log_tail`.
         """
         job = await cluster.job(job_id, wait=wait_secs, progress=context.report_progress)
 
-        return await with_errors(cluster, dict(job))
+        return await with_errors(cluster, await with_running(cluster, dict(job)))
 
     @tool(server, "List jobs", READ)
     async def jobs_list(

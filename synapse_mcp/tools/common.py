@@ -1,3 +1,4 @@
+import time
 from typing import Annotated, Any, Literal
 
 from mcp_types import ToolAnnotations
@@ -74,6 +75,8 @@ WaitForNode = Annotated[
 ]
 
 ERRORS_SHOWN = 3
+RUNNING_SHOWN = 3
+TAIL_BYTES = 2 << 10
 ERROR_BYTES = 4 << 10
 
 
@@ -91,3 +94,22 @@ async def with_errors(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
     ]
 
     return {**job, "errors": errors} if errors else job
+
+
+async def with_running(cluster: Cluster, job: dict[str, Any]) -> dict[str, Any]:
+    """Adds the machine, the time and the last lines of the log of the first tasks that run."""
+    running = [task for task in job["tasks"] if task["status"] == "running"]
+
+    for task in running[:RUNNING_SHOWN]:
+        detail = await cluster.task(task["task_id"])
+        task["agent"] = detail.get("agent")
+        started = [event["at_ms"] for event in detail.get("events", []) if event["kind"] == "started"]
+
+        if started:
+            task["elapsed_ms"] = max(0, int(time.time() * 1000) - started[-1])
+
+        if task.get("log"):
+            chunk = await cluster.log(job["job_id"], task["task_id"], max_bytes=TAIL_BYTES)
+            task["log_tail"] = chunk["text"]
+
+    return job
