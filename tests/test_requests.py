@@ -117,6 +117,18 @@ async def test_a_lost_upload_is_sent_again(
     assert len(synapse.tasks) == 1
 
 
+async def test_a_running_task_says_where_it_is_and_what_it_prints(
+    server: MCPServer, synapse: FakeSynapse
+) -> None:
+    job = await call(server, "jobs_run", command="make")
+    synapse.status = "running"
+
+    task = (await call(server, "jobs_get", job_id=job["job_id"]))["tasks"][0]
+
+    assert (task["agent"], task["log_tail"]) == ("desk", LOG)
+    assert task["elapsed_ms"] > 0
+
+
 async def test_waiting_reads_less_and_less(
     server: MCPServer, synapse: FakeSynapse, monkeypatch: pytest.MonkeyPatch
 ) -> None:
