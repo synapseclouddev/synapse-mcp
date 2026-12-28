@@ -21,7 +21,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "synapsecloud-mcp==0.9.0",
+        "synapsecloud-mcp==0.10.0",
         "synapse-mcp"
       ]
     }
