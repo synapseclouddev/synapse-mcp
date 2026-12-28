@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.1 — 2026-12-28
+
+### Bug Fixes
+- **oauth:** say when an access or a sign-in ended (synapse#287, synapse#291) (#84)
+
 ## v0.12.0 — 2026-12-28
 
 ### Features
