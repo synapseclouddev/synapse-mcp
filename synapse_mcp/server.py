@@ -17,6 +17,9 @@ a container, name an image with the tools of the work. WebAssembly tasks run in 
 Start with nodes_list. A run that is not finished when the tool returns goes on: read it with jobs_get or \
 workflows_get, and never send it again to check it. jobs_cancel and workflows_cancel stop it.
 
+An answer with storage_left_bytes means that the storage of the cluster is almost full. Tell the user. \
+jobs_free and workflows_free delete the files of finished work and keep its logs: do it only after a yes.
+
 Give every run a request_key. When a call fails without an answer, repeat it with the same key.
 
 To build or test a project, give jobs_run its folder. Bring files back with artifacts and changes with \

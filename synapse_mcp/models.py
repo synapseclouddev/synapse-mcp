@@ -46,6 +46,12 @@ class Placement(BaseModel):
     tolerates: list[str] = Field(default=[], description="Taints of a machine that the work accepts")
     memory_mb: int = Field(default=0, ge=0, description="Memory to reserve. 0 reserves none")
     cpus: float = Field(default=0, ge=0, le=4096, description="CPUs to reserve, such as 0.5. 0 reserves none")
+    disk_mb: int = Field(
+        default=0,
+        ge=0,
+        description="Free disk the machine must have when the command starts, in MB. 0 asks for none. "
+        "A server of an earlier version ignores it",
+    )
     retries: int | None = Field(
         default=None,
         ge=0,
@@ -61,6 +67,9 @@ class Placement(BaseModel):
 
         if self.cpus:
             content["cpu_millis"] = round(self.cpus * 1000)
+
+        if self.disk_mb:
+            content["disk_mb"] = self.disk_mb
 
         if self.retries is not None:
             content["retries"] = self.retries

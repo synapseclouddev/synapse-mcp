@@ -15,8 +15,9 @@ Only read until the cause is known. Start with `cluster_get` and `nodes_list`. F
 | Refused with `the tool ... is missing` | `tools` in `nodes_list` | Use an `image`, another machine or `nodes_install` after a yes |
 | Refused with `has the memory this task asks for` | `memory_mb` of the machines | Ask for less |
 | A task stays `pending` | `tasks_get` lists in `nodes` what each machine `lacks`. An empty list means no machine is connected | `nodes_resume` for a drained one, free a busy one, or connect one |
+| Refused with `has the disk this task asks for`, or a task waits for disk | What `tasks_get` says each machine `lacks` | Ask for less `disk_mb`, or free disk on a machine |
 | Refused with `this request key was used for something else` | The same `request_key` with other work | Use a new key |
-| `server answered 413`, `429` or `507` | A limit of the server | Send less, or look at the limits in `cluster_get` |
+| `server answered 413`, `429` or `507` | A limit of the server | Send less, or look at the limits in `cluster_get`. For a full storage, `jobs_free` or `workflows_free` after a yes |
 | Test results with `parts_without_report` | The log of those tasks | Fix the runner or the preparation |
 | `nodes_install` answers `409` | The machine refuses it | The user adds the tool there |
 | `cannot reach` after sending work | The run may have started | Repeat the call with the same `request_key` |

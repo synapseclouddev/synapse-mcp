@@ -68,6 +68,9 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
         directory. Returns the job at once: follow it with jobs_get. With wait_secs, a job that ended has the
         end of its log, or its errors when it failed. `sent` names the project of the folder and the files
         left out.
+
+        Reserve what the command needs in placement: memory_mb, cpus and disk_mb. Without them nothing is
+        reserved, and heavy commands can share a machine that cannot hold them all.
         """
         check_source(repository, ref, folder or project, return_patch)
         sent = await send_folder(cluster, files, folder, project)
@@ -312,6 +315,24 @@ def register(server: MCPServer, cluster: Cluster, files: Files) -> None:
     async def workflows_cancel(workflow_id: WorkflowId) -> dict[str, Any]:
         """Stop a workflow: kill what runs and start nothing else."""
         return dict(await cluster.cancel_workflow(workflow_id))
+
+    @tool(server, "Delete the files of a job", CANCEL)
+    async def jobs_free(job_id: JobId) -> dict[str, Any]:
+        """Delete the output files of a finished job, to free storage. Its logs and history stay.
+
+        It cannot be undone: read or save what the user needs first, and ask before. Refused while the job
+        runs, or while a later stage still has to read its files.
+        """
+        return {"job_id": job_id, **await cluster.free(job_id)}
+
+    @tool(server, "Delete the files of a workflow", CANCEL)
+    async def workflows_free(workflow_id: WorkflowId) -> dict[str, Any]:
+        """Delete the output files of all the stages of a finished workflow, to free storage. Logs stay.
+
+        It cannot be undone: read or save what the user needs first, and ask before. Refused while the
+        workflow runs.
+        """
+        return {"workflow_id": workflow_id, **await cluster.free_workflow(workflow_id)}
 
 
 def preview(translation: Translation) -> dict[str, Any]:

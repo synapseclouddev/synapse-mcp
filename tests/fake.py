@@ -43,6 +43,9 @@ class FakeSynapse:
         self.revoked: list[str] = []
         self.node: dict[str, Any] = {}
         self.files: dict[str, bytes] = {}
+        self.storage_left: int | None = None
+        self.freed: list[str] = []
+        self.frees = True
         self.uploads: list[int] = []
         self.projects: dict[str, list[dict[str, Any]]] = {}
         self.cancelled: list[str] = []
@@ -142,7 +145,7 @@ class FakeSynapse:
 
                 self.tasks.append(task)
 
-                return httpx2.Response(200, json={"task_id": len(self.tasks)})
+                return httpx2.Response(200, json={"task_id": len(self.tasks), **self.room()})
 
             case "PUT", ["tasks", task, "inputs", name]:
                 self.inputs[int(task), name] = request.content
@@ -198,7 +201,7 @@ class FakeSynapse:
                 name = f"wf-{len(self.workflows) + 1}"
                 self.workflows[name] = {"id": name, "status": "running", **json.loads(request.content)}
 
-                return httpx2.Response(200, json={"id": name})
+                return httpx2.Response(200, json={"id": name, **self.room()})
 
             case "GET", ["workflows"]:
                 return httpx2.Response(200, json=list(self.workflows.values()))
@@ -211,7 +214,18 @@ class FakeSynapse:
 
                 return httpx2.Response(200)
 
+            case "DELETE", ["jobs" | "workflows", name, "files"] if self.frees:
+                if self.status == "running":
+                    return httpx2.Response(409, text="the work has not ended")
+
+                self.freed.append(name)
+
+                return httpx2.Response(200, json={"freed_bytes": 64})
+
         return httpx2.Response(404, text="not found")
+
+    def room(self) -> dict[str, int]:
+        return {} if self.storage_left is None else {"storage_left_bytes": self.storage_left}
 
     def receive(self, body: bytes) -> httpx2.Response:
         if len(body) > max(self.limit, 8 + int.from_bytes(body[:8], "big")):

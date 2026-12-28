@@ -83,7 +83,7 @@ All have a title and hints, which the form reads from the server.
 |---|---|
 | Read only | `nodes_list`, `cluster_get`, `nodes_add`, `jobs_list`, `jobs_get`, `jobs_results`, `tasks_get`, `tasks_log`, `tasks_output`, `workflows_list`, `workflows_get` |
 | Write | `nodes_drain`, `nodes_resume` |
-| Destructive | `jobs_run`, `jobs_test`, `jobs_wasm`, `workflows_run`, `workflows_import`, `jobs_cancel`, `workflows_cancel`, `nodes_revoke`, `nodes_install` |
+| Destructive | `jobs_run`, `jobs_test`, `jobs_wasm`, `workflows_run`, `workflows_import`, `jobs_cancel`, `workflows_cancel`, `jobs_free`, `workflows_free`, `nodes_revoke`, `nodes_install` |
 
 ### Compliance
 

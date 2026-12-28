@@ -7,9 +7,22 @@ import httpx2
 
 from synapse_mcp.config import KEY_PREFIX, is_loopback
 from synapse_mcp.errors import ServerError, SynapseError
+from synapse_mcp.types import Notes
 
 ATTEMPTS = 4
 MAX_FILE = 64 << 20
+
+
+def _notes(answer: Mapping[str, Any]) -> Notes:
+    notes: Notes = {}
+
+    if answer.get("repeated"):
+        notes["repeated"] = True
+
+    if answer.get("storage_left_bytes") is not None:
+        notes["storage_left_bytes"] = int(answer["storage_left_bytes"])
+
+    return notes
 
 
 def segment(value: str | int) -> str:
@@ -104,11 +117,11 @@ class Client:
     async def create_project(self, files: list[dict[str, Any]]) -> str:
         return str((await self._json("PUT", "/v1/projects", json={"files": files}, repeat=True))["project"])
 
-    async def create_task(self, task: Mapping[str, Any]) -> tuple[int, bool]:
-        """The id of the task, and whether an earlier request with the same key created it."""
+    async def create_task(self, task: Mapping[str, Any]) -> tuple[int, Notes]:
+        """The id of the task, and what the server said about the request."""
         answer = await self._json("POST", "/v1/tasks", json=task)
 
-        return int(answer["task_id"]), bool(answer.get("repeated"))
+        return int(answer["task_id"]), _notes(answer)
 
     async def upload_input(self, task_id: int, name: str, content: bytes) -> None:
         await self._request("PUT", f"/v1/tasks/{task_id}/inputs/{segment(name)}", content=content)
@@ -136,13 +149,16 @@ class Client:
     async def cancel_job(self, job_id: str) -> None:
         await self._request("POST", f"/v1/jobs/{segment(job_id)}/cancel")
 
+    async def free_job(self, job_id: str) -> int:
+        return int((await self._json("DELETE", f"/v1/jobs/{segment(job_id)}/files"))["freed_bytes"])
+
     async def jobs(self, params: Mapping[str, str | int]) -> dict[str, Any]:
         return dict(await self._json("GET", "/v1/history", params=params))
 
-    async def create_workflow(self, workflow: Mapping[str, Any]) -> tuple[str, bool]:
+    async def create_workflow(self, workflow: Mapping[str, Any]) -> tuple[str, Notes]:
         answer = await self._json("POST", "/v1/workflows", json=workflow)
 
-        return str(answer["id"]), bool(answer.get("repeated"))
+        return str(answer["id"]), _notes(answer)
 
     async def translate_workflow(self, pipeline: Mapping[str, Any]) -> dict[str, Any]:
         return dict(await self._json("POST", "/v1/workflows/translate", json=pipeline, repeat=True))
@@ -155,6 +171,11 @@ class Client:
 
     async def cancel_workflow(self, workflow_id: str) -> None:
         await self._request("POST", f"/v1/workflows/{segment(workflow_id)}/cancel")
+
+    async def free_workflow(self, workflow_id: str) -> int:
+        answer = await self._json("DELETE", f"/v1/workflows/{segment(workflow_id)}/files")
+
+        return int(answer["freed_bytes"])
 
     async def _json(self, method: str, path: str, **options: Any) -> Any:
         body = await self._request(method, path, **options)
