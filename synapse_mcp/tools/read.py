@@ -20,6 +20,8 @@ from synapse_mcp.tools.common import (
     WorkflowId,
     with_errors,
     with_running,
+    with_stage_times,
+    with_times,
 )
 
 HIDDEN = ("history", "reputation")
@@ -62,12 +64,14 @@ def register(server: MCPServer, cluster: Cluster) -> None:
     async def jobs_get(context: Context, job_id: JobId, wait_secs: Wait = 0) -> dict[str, Any]:
         """Read the state of a job and of each of its tasks, with their outcome and output files.
 
-        When it failed, `errors` has the lines around the errors of the first tasks that failed. While tasks
+        `created_ms`, `started_ms` and `finished_ms` time the job. When it failed, `errors` has the lines around the errors of the first tasks that failed. While tasks
         run, the first ones carry their machine in `agent`, `elapsed_ms` and the end of the log in `log_tail`.
         """
         job = await cluster.job(job_id, wait=wait_secs, progress=context.report_progress)
 
-        return await with_errors(cluster, await with_running(cluster, dict(job)))
+        detail = await with_running(cluster, await with_times(cluster, dict(job)))
+
+        return await with_errors(cluster, detail)
 
     @tool(server, "List jobs", READ)
     async def jobs_list(
@@ -159,11 +163,13 @@ def register(server: MCPServer, cluster: Cluster) -> None:
 
     @tool(server, "Read a workflow", READ)
     async def workflows_get(context: Context, workflow_id: WorkflowId, wait_secs: Wait = 0) -> dict[str, Any]:
-        """Read the state of a workflow and of each stage, with the reason it waits or failed.
+        """Read the state of a workflow and of each stage, with the reason it waits or failed, and when it ran.
 
         For the errors of a stage that failed, call jobs_get with its job_id.
         """
-        return dict(await cluster.workflow(workflow_id, wait=wait_secs, progress=context.report_progress))
+        workflow = await cluster.workflow(workflow_id, wait=wait_secs, progress=context.report_progress)
+
+        return await with_stage_times(cluster, dict(workflow))
 
     @tool(server, "List workflows", READ)
     async def workflows_list() -> dict[str, Any]:

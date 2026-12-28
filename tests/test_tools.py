@@ -11,7 +11,7 @@ from mcp.server import MCPServer
 from mcp_types import TextContent
 
 from synapse_mcp.cluster import Cluster
-from tests.fake import LOG, NODE_KEY, TOKEN, FakeSynapse
+from tests.fake import LOG, NODE_KEY, TIMES, TOKEN, FakeSynapse
 from tests.links import link
 
 pytestmark = pytest.mark.anyio
@@ -223,6 +223,36 @@ async def test_runs_and_cancels_a_workflow(server: MCPServer, synapse: FakeSynap
 
     assert (cancelled["status"], cancelled["finished"]) == ("cancelled", True)
     assert len((await call(server, "workflows_list"))["workflows"]) == 1
+
+
+async def test_a_job_and_its_stages_are_timed(server: MCPServer, synapse: FakeSynapse) -> None:
+    job = await call(server, "jobs_run", command="make")
+    read = await call(server, "jobs_get", job_id=job["job_id"])
+    module = await call(server, "jobs_wasm", module={"sha": "c" * 64})
+
+    assert TIMES.items() <= read.items()
+    assert TIMES.items() <= module.items()
+
+    synapse.workflows["wf-9"] = {
+        "id": "wf-9",
+        "status": "running",
+        "stages": [
+            {"name": "a", "state": "done", "job_id": job["job_id"]},
+            {"name": "b", "state": "waiting", "job_id": None},
+            {"name": "c", "state": "done", "job_id": "gone"},
+        ],
+    }
+    first, second, third = (await call(server, "workflows_get", workflow_id="wf-9"))["stages"]
+
+    assert TIMES.items() <= first.items()
+    assert not set(TIMES) & (set(second) | set(third))
+
+
+async def test_a_job_is_answered_without_times(synapse: FakeSynapse) -> None:
+    cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
+    synapse.failures = [httpx2.Response(500)]
+
+    assert await cluster.times("job") == {}
 
 
 async def test_reads_outputs(server: MCPServer) -> None:

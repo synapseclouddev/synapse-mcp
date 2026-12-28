@@ -9,6 +9,7 @@ TOKEN = "syn_admin_" + "a" * 64
 SESSION = "syn_session_" + "b" * 64
 KEY = "syn_key_" + "d" * 64
 LOG = "hello\n"
+TIMES = {"created_ms": 1, "started_ms": 2, "finished_ms": 3}
 NODE_KEY = "0123456789ab"
 JOIN = "syn_join_" + "c" * 64
 CLUSTER = {
@@ -177,6 +178,9 @@ class FakeSynapse:
 
             case "GET", ["history", _, "tasks", _, "log"]:
                 return httpx2.Response(200, json={"start": 0, "end": 6, "first": 0, "total": 6, "text": LOG})
+
+            case "GET", ["history", job] if any(task["job_id"] == job for task in self.tasks):
+                return httpx2.Response(200, json={"id": job, **TIMES, "now": 9})
 
             case "GET", ["history"]:
                 return httpx2.Response(200, json={"items": [], "query": dict(request.url.params)})
