@@ -2,11 +2,14 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from html import unescape
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,6 +22,7 @@ from synapse_mcp.errors import ConfigError
 from synapse_mcp.oauth.app import create_app
 from synapse_mcp.oauth.clients import Clients, allows_redirect, read_document, safe_redirect
 from synapse_mcp.oauth.limits import Attempts, network
+from synapse_mcp.oauth.state import State
 from tests.fake import KEY
 
 ISSUER = "https://mcp.example.com"
@@ -194,8 +198,11 @@ class Service:
 
         return dict(self.rpc(token, body).json()["result"])
 
+    def result(self, token: str, tool: str) -> dict[str, Any]:
+        return dict(json.loads(self.call(token, tool)["content"][0]["text"]))
+
     def machine(self, token: str) -> str:
-        return str(self.call(token, "nodes_list")["structuredContent"]["nodes"][0]["name"])
+        return str(self.result(token, "nodes_list")["nodes"][0]["name"])
 
 
 def answer(response: httpx2.Response) -> dict[str, str]:
@@ -210,16 +217,31 @@ def documents(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(200, json=DOCUMENTS[str(request.url)])
 
 
-def serve(dashboard: str) -> Iterator[Service]:
-    synapse = Synapse()
+def wait(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    clock = time.time() + seconds
+    monkeypatch.setattr("time.time", lambda: clock)
+
+
+@contextmanager
+def running(
+    dashboard: str,
+    synapse: Synapse,
+    state: Path | None = None,
+    documents: Callable[[httpx2.Request], httpx2.Response] = documents,
+) -> Iterator[Service]:
     app = create_app(
-        OAuthConfig("https://synapse.test", ISSUER, dashboard),
+        OAuthConfig("https://synapse.test", ISSUER, dashboard, state=state),
         httpx2.MockTransport(synapse.answer),
         httpx2.MockTransport(documents),
     )
 
     with TestClient(app, base_url=ISSUER, follow_redirects=False, client=("10.0.0.2", 1)) as client:
         yield Service(client, synapse)
+
+
+def serve(dashboard: str) -> Iterator[Service]:
+    with running(dashboard, Synapse()) as service:
+        yield service
 
 
 @pytest.fixture(params=[DASHBOARD, ""], ids=["dashboard", "token"])
@@ -518,12 +540,15 @@ def test_says_why_a_server_cannot_open_a_session(alone: Service, status: int, te
     assert text in response.text
 
 
-def test_the_logs_have_no_secret(service: Service, caplog: pytest.LogCaptureFixture) -> None:
+def test_the_logs_have_no_secret(
+    service: Service, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
     caplog.set_level(logging.DEBUG)
     code = service.code()
     tokens = service.exchange(code).json()
     service.machine(tokens["access_token"])
     service.refresh(tokens["refresh_token"])
+    wait(monkeypatch, 31)
     service.refresh(tokens["refresh_token"])
 
     assert "a refresh token was used twice" in caplog.text
@@ -582,17 +607,176 @@ def test_a_code_works_once_and_its_reuse_ends_the_access(service: Service) -> No
     assert len(service.synapse.ended) == 1
 
 
-def test_refresh_tokens_rotate_and_a_reuse_ends_the_access(service: Service) -> None:
+def test_refresh_tokens_rotate_and_a_reuse_ends_the_access(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
     first = service.tokens()
     second = service.refresh(first["refresh_token"]).json()
 
     assert second["refresh_token"] != first["refresh_token"]
     assert service.machine(second["access_token"]) == "ana@example.com"
 
+    wait(monkeypatch, 31)
+
     assert service.refresh(first["refresh_token"]).json()["error"] == "invalid_grant"
     assert service.rpc(second["access_token"]).status_code == 401
     assert service.refresh(second["refresh_token"]).json()["error"] == "invalid_grant"
     assert len(service.synapse.ended) == 1
+
+
+def test_processes_that_refresh_together_stay_connected(service: Service) -> None:
+    first = service.tokens()["refresh_token"]
+
+    with ThreadPoolExecutor(4) as pool:
+        answers = [response.json() for response in pool.map(service.refresh, [first] * 4)]
+
+    assert len({tokens["refresh_token"] for tokens in answers}) == 1
+    assert len({tokens["access_token"] for tokens in answers}) == 4
+    assert all(service.machine(tokens["access_token"]) == "ana@example.com" for tokens in answers)
+    assert service.refresh(answers[0]["refresh_token"]).status_code == 200
+
+
+def test_a_repeated_refresh_is_not_answered_once_its_successor_was_used(service: Service) -> None:
+    first = service.tokens()
+    second = service.refresh(first["refresh_token"]).json()
+    third = service.refresh(second["refresh_token"]).json()
+
+    assert service.refresh(first["refresh_token"]).json()["error"] == "invalid_grant"
+    assert service.rpc(third["access_token"]).status_code == 401
+    assert len(service.synapse.ended) == 1
+
+
+def test_a_restart_signs_nobody_out(tmp_path: Path) -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse, tmp_path) as before:
+        tokens = before.tokens()
+
+    with running(DASHBOARD, synapse, tmp_path) as after:
+        assert after.rpc(tokens["access_token"]).status_code == 401
+
+        fresh = after.refresh(tokens["refresh_token"]).json()
+
+        assert after.machine(fresh["access_token"]) == "ana@example.com"
+
+    with running(DASHBOARD, synapse, tmp_path) as again:
+        assert again.refresh(fresh["refresh_token"]).status_code == 200
+
+
+def test_without_a_folder_a_restart_ends_the_access() -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse) as before:
+        tokens = before.tokens()
+
+    with running(DASHBOARD, synapse) as after:
+        assert after.refresh(tokens["refresh_token"]).json()["error"] == "invalid_grant"
+
+
+def test_a_restart_keeps_expiry_reuse_and_client_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse, tmp_path) as before:
+        used = before.tokens()
+        current = before.refresh(used["refresh_token"]).json()
+        other = before.tokens("eva@example.com")
+
+    with running(DASHBOARD, synapse, tmp_path) as after:
+        assert after.refresh(other["refresh_token"], CLAUDE_CODE).json()["error"] == "invalid_grant"
+        assert after.refresh(used["refresh_token"]).json()["error"] == "invalid_grant"
+        assert after.refresh(current["refresh_token"]).json()["error"] == "invalid_grant"
+        assert after.refresh(other["refresh_token"]).status_code == 200
+
+    wait(monkeypatch, 7 * 24 * 3600 + 5)
+
+    with running(DASHBOARD, synapse, tmp_path):
+        assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_revoked_grant_leaves_the_disk(tmp_path: Path, restart: bool) -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse, tmp_path) as service:
+        tokens = service.tokens()
+
+        if not restart:
+            service.http.post("/revoke", data={"token": tokens["refresh_token"], "client_id": CLAUDE})
+
+    with running(DASHBOARD, synapse, tmp_path) as service:
+        if restart:
+            service.http.post("/revoke", data={"token": tokens["refresh_token"], "client_id": CLAUDE})
+
+        assert len(synapse.ended) == 1
+        assert not list(tmp_path.iterdir())
+        assert service.refresh(tokens["refresh_token"]).json()["error"] == "invalid_grant"
+
+
+def test_the_disk_has_no_token_and_no_session(tmp_path: Path) -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse, tmp_path) as service:
+        code = service.code()
+        tokens = service.exchange(code).json()
+
+    [path] = tmp_path.iterdir()
+    text = path.read_text()
+
+    for secret in (code, tokens["access_token"], tokens["refresh_token"], *synapse.sessions):
+        assert secret not in text
+
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o077 == 0
+
+
+def test_a_changed_file_opens_nothing(tmp_path: Path) -> None:
+    synapse = Synapse()
+
+    with running(DASHBOARD, synapse, tmp_path) as before:
+        tokens = before.tokens()
+
+    [path] = tmp_path.iterdir()
+    path.write_text(json.dumps({**json.loads(path.read_text()), "expires": time.time() * 2}))
+
+    with running(DASHBOARD, synapse, tmp_path) as after:
+        assert after.refresh(tokens["refresh_token"]).json()["error"] == "invalid_grant"
+        assert not list(tmp_path.iterdir())
+
+
+def test_a_grant_that_cannot_be_saved_leaves_no_replaced_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(path: Path, text: str) -> None:
+        raise OSError
+
+    with running(DASHBOARD, Synapse(), tmp_path) as service:
+        tokens = service.tokens()
+        monkeypatch.setattr("synapse_mcp.oauth.state._write", full)
+        fresh = service.refresh(tokens["refresh_token"]).json()
+
+        assert not list(tmp_path.iterdir())
+        assert service.machine(fresh["access_token"]) == "ana@example.com"
+
+
+def test_does_not_start_with_a_folder_it_cannot_write(tmp_path: Path) -> None:
+    path = tmp_path / "file"
+    path.write_text("")
+
+    with pytest.raises(ConfigError, match="SYNAPSE_MCP_STATE"):
+        State(path)
+
+
+def test_a_client_document_that_fails_does_not_refuse_the_client() -> None:
+    def failing(_: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500)
+
+    with running(DASHBOARD, Synapse(), documents=failing) as service:
+        response = service.refresh("syn_mcp_refresh_x")
+
+        assert (response.status_code, response.headers["retry-after"]) == (503, "10")
+        assert service.refresh("syn_mcp_refresh_x", "https://evil.example").status_code == 401
 
 
 def test_a_refresh_token_belongs_to_its_client(service: Service) -> None:
@@ -649,9 +833,7 @@ def test_the_key_of_an_application_is_its_own_session(alone: Service) -> None:
 
     assert KEY not in back.headers["location"] + json.dumps(tokens)
     assert alone.machine(tokens["access_token"]) == "ci"
-    assert (
-        alone.call(tokens["access_token"], "cluster_get")["structuredContent"]["application"]["name"] == "ci"
-    )
+    assert alone.result(tokens["access_token"], "cluster_get")["application"]["name"] == "ci"
 
     form = {"token": tokens["refresh_token"], "client_id": CLAUDE}
 
@@ -785,6 +967,13 @@ def test_reads_the_public_address() -> None:
     config = read_oauth_config({"SYNAPSE_MCP_PUBLIC_URL": f"{ISSUER}/"}, "127.0.0.1")
 
     assert (config.issuer, config.resource, config.clients) == (ISSUER, RESOURCE, CLIENTS)
+    assert config.state is None
+
+
+def test_reads_the_folder_of_the_grants() -> None:
+    config = read_oauth_config({"SYNAPSE_MCP_PUBLIC_URL": ISSUER, "SYNAPSE_MCP_STATE": "/data"})
+
+    assert config.state == Path("/data")
 
 
 @pytest.mark.parametrize(

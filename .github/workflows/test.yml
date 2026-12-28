@@ -50,4 +50,5 @@ jobs:
           curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8765/
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1:8765/mcp)" = 401
           curl --silent --fail http://127.0.0.1:8765/.well-known/oauth-protected-resource/mcp
+          docker exec mcp sh -c 'test "$SYNAPSE_MCP_STATE" = /data && test -w /data'
           ! docker run --rm --env SYNAPSE_MCP_PUBLIC_URL=https://mcp.example.com --env SYNAPSE_TOKEN=x synapse-mcp:test

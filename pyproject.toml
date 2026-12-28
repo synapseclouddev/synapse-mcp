@@ -26,6 +26,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "cryptography>=46",
   "httpx2>=2.18,<3",
   "keyring>=25,<26",
   "mcp>=2.4,<3",

@@ -1,4 +1,5 @@
 import base64
+import json
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +33,10 @@ async def call(server: MCPServer, tool: str, /, **arguments: Any) -> dict[str, A
         result = await client.call_tool(tool, arguments)
 
     assert not result.is_error, result.content
-    assert isinstance(result.structured_content, dict)
+    assert result.structured_content is None
+    assert isinstance(result.content[0], TextContent)
 
-    return result.structured_content
+    return dict(json.loads(result.content[0].text))
 
 
 async def refuse(server: MCPServer, tool: str, /, **arguments: Any) -> str:
@@ -345,6 +347,13 @@ async def test_refuses_what_the_server_would_not_run(
     await refuse(server, tool, **arguments)
 
     assert not synapse.requests
+
+
+async def test_a_result_is_sent_once(server: MCPServer) -> None:
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+
+    assert [tool.name for tool in tools if tool.output_schema] == []
 
 
 async def test_saves_the_files_of_a_job_a_few_at_a_time(

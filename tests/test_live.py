@@ -13,6 +13,7 @@ from typing import Any
 import httpx2
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp_types import TextContent
 from starlette.testclient import TestClient
 
 from synapse_mcp.config import OAuthConfig
@@ -110,9 +111,9 @@ async def call(client: Client, tool: str, /, **arguments: Any) -> dict[str, Any]
     result = await client.call_tool(tool, arguments)
 
     assert not result.is_error, result.content
-    assert isinstance(result.structured_content, dict)
+    assert isinstance(result.content[0], TextContent)
 
-    return result.structured_content
+    return dict(json.loads(result.content[0].text))
 
 
 def stdio(cluster: dict[str, str]) -> Client:
@@ -199,13 +200,13 @@ async def test_project_over_stdio(cluster: dict[str, str]) -> None:
             client,
             "jobs_run",
             command=command,
-            folder="project",
+            folder=str(folder),
             artifacts=["dist/*"],
             return_patch=True,
             wait_secs=40,
         )
         saved = await call(client, "jobs_save", job_id=answer["job_id"], path="saved")
-        again = await call(client, "jobs_run", command="true", folder="project", wait_secs=40)
+        again = await call(client, "jobs_run", command="true", folder=str(folder), wait_secs=40)
         keyed = {"command": "echo ok; echo 'error: broken'; exit 1", "request_key": "live"}
         first = await call(client, "jobs_run", **keyed, wait_secs=40)
         repeated = await call(client, "jobs_run", **keyed)
@@ -246,12 +247,12 @@ async def test_a_suite_over_stdio(cluster: dict[str, str]) -> None:
             "jobs_test",
             command=f"'{sys.executable}' -m pytest -p no:cacheprovider",
             setup='echo seen >> "$SYNAPSE_CACHE/runs"',
-            folder="suite",
+            folder=str(folder),
             parts=2,
             cache="live",
         )
         job = await call(client, "jobs_results", job_id=run["job_id"], wait_secs=45)
-        single = await call(client, "jobs_test", command="true", folder="suite")
+        single = await call(client, "jobs_test", command="true", folder=str(folder))
         kept = await call(client, "jobs_run", command='cat "$SYNAPSE_CACHE/runs"', cache="live", wait_secs=40)
         stages = [
             {"name": "build", "command": "echo part $SYNAPSE_SHARD > a", "shards": 2, "artifacts": ["a"]},
@@ -408,11 +409,11 @@ def test_people_sign_in_with_a_real_server(cluster: dict[str, str], address: str
             assert service.enter("syn_admin_" + os.urandom(32).hex()).status_code == 401
 
         tokens = [connect(email) for email in emails]
-        owners = [service.call(it["access_token"], "cluster_get")["structuredContent"] for it in tokens]
+        owners = [service.result(it["access_token"], "cluster_get") for it in tokens]
         fresh = service.refresh(tokens[0]["refresh_token"]).json()
 
         assert [owner["email"] for owner in owners] == emails
-        assert service.call(fresh["access_token"], "nodes_list")["structuredContent"] == {"nodes": []}
+        assert service.result(fresh["access_token"], "nodes_list") == {"nodes": []}
 
         client.post("/revoke", data={"token": fresh["refresh_token"], "client_id": CLAUDE})
 

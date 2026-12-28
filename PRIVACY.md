@@ -5,7 +5,7 @@ This policy covers synapse-mcp, the library and MCP server published as `synapse
 ## The hosted server
 
 - **When you connect**, you sign in and agree in the dashboard, `https://app.synapsecloud.dev`. The hosted server never receives your password: it gets a code that works once, and exchanges it at `https://server.synapsecloud.dev` for a session of its own. A cookie on `mcp.synapsecloud.dev`, for 15 minutes at most, makes sure that you return in the browser you left from.
-- **While you are connected**, it keeps that session and digests of the tokens of the assistant in memory, for 7 days at most. They are gone when you disconnect or when the server restarts.
+- **While you are connected**, it keeps that session and digests of the tokens of the assistant, for 7 days at most. On disk, the session is encrypted with a token that only the assistant holds. They are deleted when you disconnect.
 - **When the assistant calls a tool**, it passes the commands, variables, modules and inputs to `server.synapsecloud.dev`, and the results back to the assistant. It stores neither.
 - **To limit attempts to connect**, it counts them by IP address in memory, over 15 minutes.
 - Its log says that something was refused or revoked, without the email, the address, the commands or the results.
@@ -20,7 +20,7 @@ The rest of this policy covers the package you run yourself, except for what the
 
 ## What it stores
 
-`synapse-mcp login` keeps one token and the address of its server in the keychain of your system, or in `~/.config/synapse-mcp/credentials.json`, which only you can read. Your password is sent to that server to open a session and is not stored. `synapse-mcp logout` deletes the token. Files are read and saved only in the directory you name in `SYNAPSE_MCP_FILES`, and read in the folders you name in `SYNAPSE_MCP_PROJECTS` or give to `push`.
+`synapse-mcp login` keeps one token and the address of its server in the keychain of your system, or in `~/.config/synapse-mcp/credentials.json`, which only you can read. Your password is sent to that server to open a session and is not stored. `synapse-mcp logout` deletes the token. Input files are read, and results saved, only in the directory you name in `SYNAPSE_MCP_FILES`. Project folders are read where a tool call or `push` names them: the local server reads any folder that you can read, except directories of credentials, unless you limit it with `SYNAPSE_MCP_PROJECTS`. The HTTP transport reads only the folders you name, and the hosted server reads nothing on your computer.
 
 ## What it sends
 
