@@ -24,6 +24,8 @@ RUNS = {
     "workflows_import",
     "jobs_cancel",
     "workflows_cancel",
+    "jobs_free",
+    "workflows_free",
 }
 DESTRUCTIVE = RUNS | {"nodes_revoke", "nodes_install"}
 WRITES = DESTRUCTIVE | {"tasks_save", "jobs_save", "nodes_drain", "nodes_resume"}
@@ -101,7 +103,7 @@ async def test_annotations_tell_what_changes_machines(server: MCPServer) -> None
 
     hints = {tool.name: tool.annotations for tool in tools}
 
-    assert len(hints) == 24
+    assert len(hints) == 26
     assert {name for name, hint in hints.items() if hint and hint.destructive_hint} == DESTRUCTIVE
     assert {name for name, hint in hints.items() if hint and not hint.read_only_hint} == WRITES
 
@@ -474,3 +476,63 @@ async def test_machines_show_the_latest_install_of_each_tool(server: MCPServer, 
         ("ruby", "failed"),
     ]
     assert "owner@example.com" not in str(node)
+
+
+async def test_disk_is_asked_only_when_it_is_set(server: MCPServer, synapse: FakeSynapse) -> None:
+    await call(server, "jobs_run", command="make")
+    await call(server, "jobs_run", command="make", placement={"disk_mb": 2048})
+    await call(
+        server,
+        "workflows_run",
+        stages=[{"name": "build", "command": "make", "disk_mb": 512}, {"name": "report", "command": "ls"}],
+    )
+
+    stages = synapse.workflows["wf-1"]["stages"]
+
+    assert "disk_mb" not in synapse.tasks[0]
+    assert synapse.tasks[1]["disk_mb"] == 2048
+    assert stages[0]["disk_mb"] == 512
+    assert "disk_mb" not in stages[1]
+
+
+async def test_the_storage_left_is_passed_on(server: MCPServer, synapse: FakeSynapse) -> None:
+    stages = [{"name": "build", "command": "make"}]
+
+    assert "storage_left_bytes" not in await call(server, "jobs_run", command="make")
+
+    synapse.storage_left = 0
+    job = await call(server, "jobs_run", command="make")
+    tests = await call(server, "jobs_test", parts=2)
+    wasm = await call(server, "jobs_wasm", module={"sha": "b" * 64})
+    workflow = await call(server, "workflows_run", stages=stages)
+
+    assert [work["storage_left_bytes"] for work in (job, tests, wasm, workflow)] == [0, 0, 0, 0]
+
+
+async def test_the_files_of_finished_work_are_deleted(server: MCPServer, synapse: FakeSynapse) -> None:
+    job = await call(server, "jobs_run", command="make")
+    await call(server, "workflows_run", stages=[{"name": "build", "command": "make"}])
+
+    freed = await call(server, "jobs_free", job_id=job["job_id"])
+    other = await call(server, "workflows_free", workflow_id="wf-1")
+
+    assert freed == {"job_id": job["job_id"], "freed_bytes": 64}
+    assert other == {"workflow_id": "wf-1", "freed_bytes": 64}
+    assert synapse.freed == [job["job_id"], "wf-1"]
+
+
+async def test_work_that_has_not_ended_keeps_its_files(server: MCPServer, synapse: FakeSynapse) -> None:
+    synapse.status = "running"
+    job = await call(server, "jobs_run", command="make")
+
+    assert "has not ended" in await refuse(server, "jobs_free", job_id=job["job_id"])
+
+
+async def test_a_server_that_cannot_delete_files_is_named(server: MCPServer, synapse: FakeSynapse) -> None:
+    synapse.frees = False
+    job = await call(server, "jobs_run", command="make")
+    await call(server, "workflows_run", stages=[{"name": "build", "command": "make"}])
+
+    assert "update it" in await refuse(server, "jobs_free", job_id=job["job_id"])
+    assert "update it" in await refuse(server, "workflows_free", workflow_id="wf-1")
+    assert "not found" in await refuse(server, "workflows_free", workflow_id="wf-9")

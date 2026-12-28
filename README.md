@@ -104,6 +104,7 @@ Each name is an object and an action. The tools that send work take the same arg
 | `jobs_list`, `jobs_get` | Jobs and their tasks | Read only |
 | `jobs_results` | Counts and failures of a test suite, joined from all its parts | Read only |
 | `jobs_cancel`, `workflows_cancel` | Stops the work and kills its commands | Destructive |
+| `jobs_free`, `workflows_free` | Deletes the files of finished work and keeps its logs | Destructive |
 | `tasks_get` | Events of a task, and what each machine lacks to run it | Read only |
 | `tasks_log` | Log of a command, also while it runs | Read only |
 | `tasks_output` | A result as text or base64, up to 1 MiB. A missing name lists the ones the task has | Read only |
@@ -291,6 +292,7 @@ workflow = await cluster.run_workflow(
 | `send_project` | Sends a folder and returns the `project` for `run` and `run_workflow` |
 | `job`, `jobs`, `task`, `log`, `output` | State, logs and results |
 | `cancel` | Stops a job |
+| `free`, `free_workflow` | Deletes the files of finished work |
 | `run_workflow`, `workflow`, `workflows`, `cancel_workflow` | Workflows |
 | `login`, `logout` | Session of the owner of a cluster |
 

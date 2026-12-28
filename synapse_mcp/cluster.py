@@ -28,11 +28,13 @@ from synapse_mcp.store import Store
 from synapse_mcp.testing import REPORTS, Runner, merge, read_report, suite
 from synapse_mcp.types import (
     ClusterDetails,
+    Freed,
     Job,
     JobPage,
     LogChunk,
     MachineGuide,
     Node,
+    Notes,
     Report,
     SentProject,
     TaskDetail,
@@ -275,7 +277,7 @@ class Cluster:
             **self._named(request_key),
         }
 
-        task_id, repeated = await self._send(task, {})
+        task_id, notes = await self._send(task, {})
         job = await self.job(str(task["job_id"]), wait=wait, progress=progress)
 
         if job["finished"]:
@@ -283,7 +285,7 @@ class Cluster:
             size = ERROR_BYTES if failed else END_BYTES
             job["log"] = await self.log(job["job_id"], task_id, max_bytes=size, errors=failed)
 
-        return _repeated(job, repeated)
+        return _noted(job, notes)
 
     async def run_tests(
         self,
@@ -324,16 +326,16 @@ class Cluster:
         }
         variables = common["env"]
         total = parts or await self._parts_for(common, placement, request_key)
-        repeated = False
+        notes: Notes = {}
 
         for part in range(1, total + 1):
             shard = {"SYNAPSE_SHARD": str(part), "SYNAPSE_SHARDS": str(total)}
             key = {"request_key": f"{request_key}/{part}"} if request_key else {}
-            _, repeated = await self._send({**common, "env": {**variables, **shard}, **key}, {})
+            _, notes = await self._send({**common, "env": {**variables, **shard}, **key}, {})
 
         job = await self.job(str(common["job_id"]), wait=wait, progress=progress)
 
-        return _repeated(await self.test_results(job), repeated)
+        return _noted(await self.test_results(job), notes)
 
     async def test_results(self, job: Job | str, *, wait: float = 0, progress: Progress | None = None) -> Job:
         """A job of `run_tests` with the joined reports of the parts that ended."""
@@ -422,7 +424,7 @@ class Cluster:
         batches = [names[start : start + size] for start in range(0, len(names), size)] or [[]]
         placement = placement or Placement()
         common = {"job_id": self._named(request_key)["job_id"]}
-        repeated = False
+        notes: Notes = {}
 
         for number, batch in enumerate(batches):
             task = {
@@ -441,12 +443,12 @@ class Cluster:
                 "wait_for_node": wait_for_node,
             }
 
-            _, repeated = await self._send(task, {name: files[name] for name in batch})
+            _, notes = await self._send(task, {name: files[name] for name in batch})
 
         job = await self.job(str(common["job_id"]), wait=wait, progress=progress)
         job["module_sha"] = sha
 
-        return _repeated(job, repeated)
+        return _noted(job, notes)
 
     async def job(self, job_id: str, *, wait: float = 0, progress: Progress | None = None) -> Job:
         job = await _wait(lambda: self._client.job(job_id), _job_state, wait, progress)
@@ -532,6 +534,10 @@ class Cluster:
 
         return await self.job(job_id)
 
+    async def free(self, job_id: str) -> Freed:
+        """Delete the output files of a finished job. Its logs and its history stay."""
+        return await self._free(lambda: self._client.free_job(job_id), lambda: self.job(job_id))
+
     async def output(self, task_id: int, name: str, *, max_bytes: int = MAX_FILE) -> bytes:
         """One output file of a task. When it is missing, the error names the ones the task has."""
         try:
@@ -569,9 +575,9 @@ class Cluster:
         common = {"wait_for_node": wait_for_node, **file_fields(project)}
         payload = [{**stage.payload(), **common} for stage in checked]
         body = {"stages": payload, **({"request_key": request_key} if request_key else {})}
-        workflow_id, repeated = await self._client.create_workflow(body)
+        workflow_id, notes = await self._client.create_workflow(body)
 
-        return _repeated(await self.workflow(workflow_id, wait=wait, progress=progress), repeated)
+        return _noted(await self.workflow(workflow_id, wait=wait, progress=progress), notes)
 
     async def translate_workflow(
         self,
@@ -624,9 +630,9 @@ class Cluster:
             stages = [{**stage, "wait_for_node": True} for stage in stages]
 
         body = {"stages": stages, **({"request_key": request_key} if request_key else {})}
-        workflow_id, repeated = await self._client.create_workflow(body)
+        workflow_id, notes = await self._client.create_workflow(body)
 
-        return _repeated(await self.workflow(workflow_id, wait=wait, progress=progress), repeated)
+        return _noted(await self.workflow(workflow_id, wait=wait, progress=progress), notes)
 
     async def workflow(
         self, workflow_id: str, *, wait: float = 0, progress: Progress | None = None
@@ -644,6 +650,26 @@ class Cluster:
 
         return await self.workflow(workflow_id)
 
+    async def free_workflow(self, workflow_id: str) -> Freed:
+        """Delete the output files of all the stages of a finished workflow. Its logs and history stay."""
+        return await self._free(
+            lambda: self._client.free_workflow(workflow_id), lambda: self.workflow(workflow_id)
+        )
+
+    async def _free(
+        self, delete: Callable[[], Awaitable[int]], read: Callable[[], Awaitable[object]]
+    ) -> Freed:
+        try:
+            return {"freed_bytes": await delete()}
+
+        except ServerError as error:
+            if error.status not in (403, 404, 405):
+                raise
+
+            await read()
+
+            raise SynapseError(f"this Synapse server cannot delete files: update it ({error})") from None
+
     def _named(self, request_key: str | None) -> dict[str, str]:
         """The id of a new job. The same request key of the same application gives the same id."""
         if request_key is None:
@@ -656,8 +682,8 @@ class Cluster:
 
         return {"job_id": f"mcp-{digest[:32]}", "request_key": request_key}
 
-    async def _send(self, task: dict[str, Any], files: dict[str, bytes]) -> tuple[int, bool]:
-        task_id, repeated = await self._client.create_task(task)
+    async def _send(self, task: dict[str, Any], files: dict[str, bytes]) -> tuple[int, Notes]:
+        task_id, notes = await self._client.create_task(task)
 
         try:
             for name, content in files.items():
@@ -666,14 +692,14 @@ class Cluster:
             await self._client.start_task(task_id)
 
         except SynapseError as error:
-            if repeated and isinstance(error, ServerError) and error.status == CONFLICT:
-                return task_id, True
+            if notes.get("repeated") and isinstance(error, ServerError) and error.status == CONFLICT:
+                return task_id, notes
 
             raise SynapseError(
                 f"task {task_id} of job {task['job_id']} may not have started: {error}"
             ) from None
 
-        return task_id, repeated
+        return task_id, notes
 
 
 def _command_task(
@@ -714,8 +740,8 @@ def _node_key(key: str) -> str:
     return key
 
 
-def _repeated(work: Work, repeated: bool) -> Work:
-    return cast(Work, {**work, "repeated": True}) if repeated else work
+def _noted(work: Work, notes: Notes) -> Work:
+    return cast(Work, {**work, **notes})
 
 
 def _job_finished(job: Mapping[str, Any]) -> bool:

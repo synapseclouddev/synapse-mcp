@@ -39,7 +39,7 @@ def test_answers_with_the_token(server: MCPServer, host: str) -> None:
     response = post(server, {"Authorization": f"Bearer {TOKEN}"}, host)
 
     assert response.status_code == 200
-    assert len(response.json()["result"]["tools"]) == 24
+    assert len(response.json()["result"]["tools"]) == 26
 
 
 def test_refuses_another_name(server: MCPServer) -> None:

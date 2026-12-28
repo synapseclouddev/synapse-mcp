@@ -104,6 +104,17 @@ class Report(TypedDict):
     failures: list[TestFailure]
 
 
+class Notes(TypedDict):
+    """What the server adds to the answer of a request that sends work."""
+
+    repeated: NotRequired[bool]
+    storage_left_bytes: NotRequired[int]
+
+
+class Freed(TypedDict):
+    freed_bytes: int
+
+
 class Job(TypedDict):
     job_id: str
     total: int
@@ -118,6 +129,7 @@ class Job(TypedDict):
     module_sha: NotRequired[str]
     sent: NotRequired[SentProject]
     repeated: NotRequired[bool]
+    storage_left_bytes: NotRequired[int]
     results: NotRequired[dict[str, Any]]
 
 
@@ -162,6 +174,7 @@ class Workflow(TypedDict):
     finished: bool
     sent: NotRequired[SentProject]
     repeated: NotRequired[bool]
+    storage_left_bytes: NotRequired[int]
 
 
 class Note(TypedDict):
