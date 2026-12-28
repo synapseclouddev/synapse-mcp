@@ -12,7 +12,7 @@ from synapse_mcp.tools import tool
 from synapse_mcp.tools.common import READ, SAVE, JobId, OutputName, TaskId, Wait, WorkflowId, with_errors
 
 HIDDEN = ("history", "reputation")
-SHOWN = 256 << 10
+SHOWN = 32 << 10
 
 
 def register(server: MCPServer, cluster: Cluster) -> None:
@@ -112,7 +112,7 @@ def register(server: MCPServer, cluster: Cluster) -> None:
     async def tasks_output(
         task_id: TaskId,
         name: OutputName,
-        max_bytes: Annotated[int, Field(ge=1, le=1 << 20, description="A larger file is refused")] = SHOWN,
+        max_bytes: Annotated[int, Field(ge=1, le=1 << 20, description="A larger file is refused: raise this, up to 1 MiB")] = SHOWN,
     ) -> dict[str, Any]:
         """Read one output file of a task, as text or, when it is not UTF-8, as base64."""
         content = await cluster.output(task_id, name, max_bytes=max_bytes)
