@@ -45,6 +45,8 @@ class FakeSynapse:
         self.cancelled: list[str] = []
         self.limit = 64
         self.application: dict[str, Any] = {}
+        self.translation: dict[str, Any] | None = None
+        self.translated: list[dict[str, Any]] = []
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.answer)
@@ -174,6 +176,11 @@ class FakeSynapse:
 
             case "GET", ["history"]:
                 return httpx2.Response(200, json={"items": [], "query": dict(request.url.params)})
+
+            case "POST", ["workflows", "translate"] if self.translation is not None:
+                self.translated.append(json.loads(request.content))
+
+                return httpx2.Response(200, json=self.translation)
 
             case "POST", ["workflows"]:
                 name = f"wf-{len(self.workflows) + 1}"

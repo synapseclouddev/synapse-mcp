@@ -35,6 +35,7 @@ from synapse_mcp.types import (
     Report,
     SentProject,
     TaskDetail,
+    Translation,
     Workflow,
     WorkflowSummary,
 )
@@ -538,6 +539,61 @@ class Cluster:
         common = {"wait_for_node": wait_for_node, **file_fields(project)}
         payload = [{**stage.payload(), **common} for stage in checked]
         body = {"stages": payload, **({"request_key": request_key} if request_key else {})}
+        workflow_id, repeated = await self._client.create_workflow(body)
+
+        return _repeated(await self.workflow(workflow_id, wait=wait, progress=progress), repeated)
+
+    async def translate_workflow(
+        self,
+        text: str,
+        *,
+        repository: str | None = None,
+        ref: str | None = None,
+        inputs: Mapping[str, str] | None = None,
+    ) -> Translation:
+        """Turn a Synapse, GitHub Actions or Jenkins pipeline into stages. Nothing runs."""
+        given = {"text": text, "repository": repository, "ref": ref, "inputs": dict(inputs or {})}
+        body = {key: value for key, value in given.items() if value}
+
+        try:
+            answer = cast(Translation, await self._client.translate_workflow(body))
+
+        except ServerError as error:
+            if error.status in (404, 405):
+                raise SynapseError(
+                    "this Synapse server is too old to import pipelines: update the server"
+                ) from None
+
+            raise
+
+        if problem := answer["problem"]:
+            places = (("line", problem.get("line")), ("column", problem.get("column")))
+            place = ", ".join(f"{name} {number}" for name, number in places if number is not None)
+            where = f" at {place}" if place else ""
+
+            raise SynapseError(f"the pipeline cannot be imported{where}: {problem['message']}")
+
+        return answer
+
+    async def run_translation(
+        self,
+        translation: Translation,
+        *,
+        wait_for_node: bool = False,
+        request_key: str | None = None,
+        wait: float = 0,
+        progress: Progress | None = None,
+    ) -> Workflow:
+        """Run the stages of `translate_workflow` as the server wrote them."""
+        stages = translation["stages"]
+
+        if not stages:
+            raise SynapseError("the pipeline has no stage to run")
+
+        if wait_for_node:
+            stages = [{**stage, "wait_for_node": True} for stage in stages]
+
+        body = {"stages": stages, **({"request_key": request_key} if request_key else {})}
         workflow_id, repeated = await self._client.create_workflow(body)
 
         return _repeated(await self.workflow(workflow_id, wait=wait, progress=progress), repeated)

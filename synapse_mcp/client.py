@@ -141,6 +141,9 @@ class Client:
 
         return str(answer["id"]), bool(answer.get("repeated"))
 
+    async def translate_workflow(self, pipeline: Mapping[str, Any]) -> dict[str, Any]:
+        return dict(await self._json("POST", "/v1/workflows/translate", json=pipeline, repeat=True))
+
     async def workflow(self, workflow_id: str) -> dict[str, Any]:
         return dict(await self._json("GET", f"/v1/workflows/{segment(workflow_id)}"))
 

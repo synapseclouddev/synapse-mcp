@@ -5,7 +5,7 @@ Two listings, submitted by hand at [claude.ai/directory/manage](https://claude.a
 ## Before you submit
 
 - [ ] `https://mcp.synapsecloud.dev/mcp` answers `401` without a token.
-- [ ] The server is a [custom connector](setup.md#claude-on-the-web) in your Claude account and **you ran each of the 18 tools** in a conversation. The form asks you to confirm it.
+- [ ] The server is a [custom connector](setup.md#claude-on-the-web) in your Claude account and **you ran each of the 24 tools** in a conversation. The form asks you to confirm it.
 - [ ] The [privacy policy of the website](https://app.synapsecloud.dev/privacy) opens and names `mcp.synapsecloud.dev`.
 - [ ] The reviewer cluster below exists.
 - [ ] You read [Risks of the review](#risks-of-the-review).
@@ -37,6 +37,7 @@ Synapse Cloud joins the computers you already have into one cluster: Linux, macO
 - Run a shell command or a container on one machine and read its log.
 - Run WebAssembly modules over many input files in a sandbox without network.
 - Run workflows with stages, dependencies and parallel shards, and cancel them.
+- Import a GitHub Actions or Jenkins pipeline, preview it and run it.
 - Find out why a job failed, waits or was refused.
 - Drain, resume or remove a machine.
 
@@ -82,7 +83,7 @@ All have a title and hints, which the form reads from the server.
 |---|---|
 | Read only | `nodes_list`, `cluster_get`, `nodes_add`, `jobs_list`, `jobs_get`, `jobs_results`, `tasks_get`, `tasks_log`, `tasks_output`, `workflows_list`, `workflows_get` |
 | Write | `nodes_drain`, `nodes_resume` |
-| Destructive | `jobs_run`, `jobs_test`, `jobs_wasm`, `workflows_run`, `jobs_cancel`, `workflows_cancel`, `nodes_revoke` |
+| Destructive | `jobs_run`, `jobs_test`, `jobs_wasm`, `workflows_run`, `workflows_import`, `jobs_cancel`, `workflows_cancel`, `nodes_revoke`, `nodes_install` |
 
 ### Compliance
 

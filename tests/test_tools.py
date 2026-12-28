@@ -12,7 +12,15 @@ from tests.fake import LOG, NODE_KEY, TOKEN, FakeSynapse
 
 pytestmark = pytest.mark.anyio
 
-RUNS = {"jobs_run", "jobs_test", "jobs_wasm", "workflows_run", "jobs_cancel", "workflows_cancel"}
+RUNS = {
+    "jobs_run",
+    "jobs_test",
+    "jobs_wasm",
+    "workflows_run",
+    "workflows_import",
+    "jobs_cancel",
+    "workflows_cancel",
+}
 DESTRUCTIVE = RUNS | {"nodes_revoke", "nodes_install"}
 WRITES = DESTRUCTIVE | {"tasks_save", "jobs_save", "nodes_drain", "nodes_resume"}
 
@@ -86,7 +94,7 @@ async def test_annotations_tell_what_changes_machines(server: MCPServer) -> None
 
     hints = {tool.name: tool.annotations for tool in tools}
 
-    assert len(hints) == 23
+    assert len(hints) == 24
     assert {name for name, hint in hints.items() if hint and hint.destructive_hint} == DESTRUCTIVE
     assert {name for name, hint in hints.items() if hint and not hint.read_only_hint} == WRITES
 
