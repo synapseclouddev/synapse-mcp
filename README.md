@@ -14,7 +14,7 @@ Ask in plain language, such as "run the tests of this project on my Linux machin
 
 - **One cluster from the machines you have:** Linux, macOS and Windows, chosen by label, memory and CPU.
 - **Parallel and distributed jobs:** shell commands, containers, WebAssembly batches and workflows with shards.
-- **For assistants and for code:** 20 MCP tools and an asynchronous, typed Python client.
+- **For assistants and for code:** 24 MCP tools and an asynchronous, typed Python client.
 
 > [!TIP]
 > In Claude on the web there is nothing to install: add the connector `https://mcp.synapsecloud.dev/mcp` and continue with your Synapse Cloud account. See [Claude on the web](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#claude-on-the-web).
@@ -87,6 +87,10 @@ ChatGPT connects only to remote servers, so its guide goes through the HTTP tran
 | Gemini CLI | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#gemini-cli) | [`gemini-cli.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/gemini-cli.json) |
 | Cursor | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#cursor) | [`cursor.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/cursor.json) |
 | VS Code | [Guide](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#vs-code) | [`vscode.json`](https://github.com/synapseclouddev/synapse-mcp/blob/main/examples/vscode.json) |
+
+## Guides
+
+The [tutorials of Synapse](https://github.com/synapseclouddev/synapse/blob/master/docs/tutorials.md) go from a first cluster to [connecting an assistant](https://github.com/synapseclouddev/synapse/blob/master/docs/tutorial-connect-assistant.md). When something fails, start with [the problems of the connection](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#problems) and the [troubleshooting by symptom](https://github.com/synapseclouddev/synapse/blob/master/docs/troubleshooting.md).
 
 ## Tools
 
@@ -278,7 +282,19 @@ The [Python SDK of Synapse](https://github.com/synapseclouddev/synapse/tree/mast
 
 ## Skills
 
-[`skills/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills) teaches an assistant to [run a job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-job/SKILL.md), [run a workflow](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-workflow/SKILL.md) and [diagnose a failed job](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-diagnose-job/SKILL.md). See [how to install them](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#skills).
+[`skills/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills) teaches an assistant these tasks. See [how to install them](https://github.com/synapseclouddev/synapse-mcp/blob/main/docs/setup.md#skills).
+
+| Skill | Task |
+|---|---|
+| [`synapse-connect`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-connect/SKILL.md) | Check the connection and do a first run |
+| [`synapse-manage-machines`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-manage-machines/SKILL.md) | List, add, drain and remove machines |
+| [`synapse-run-job`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-job/SKILL.md) | Run a command or a container |
+| [`synapse-run-tests`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-tests/SKILL.md) | Split a test suite over the machines |
+| [`synapse-run-wasm`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-wasm/SKILL.md) | Run a WebAssembly module on input files |
+| [`synapse-run-workflow`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-run-workflow/SKILL.md) | Run stages that depend on each other |
+| [`synapse-import-pipeline`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-import-pipeline/SKILL.md) | Preview and run an existing pipeline file |
+| [`synapse-diagnose-job`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-diagnose-job/SKILL.md) | Find why a job failed |
+| [`synapse-troubleshoot`](https://github.com/synapseclouddev/synapse-mcp/blob/main/skills/synapse-troubleshoot/SKILL.md) | Find the fix from a symptom |
 
 The plugin for Claude Code, in [`plugin/`](https://github.com/synapseclouddev/synapse-mcp/blob/main/plugin), has these skills and the hosted server:
 
