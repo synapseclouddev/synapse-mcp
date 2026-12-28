@@ -14,6 +14,34 @@ repo = "synapseclouddev/synapse-mcp"
 strategy = "semver"
 changelog = "conventional"
 
+[[release.version_files]]
+path = ".claude-plugin/marketplace.json"
+match = '"version": "{version}"'
+
+[[release.version_files]]
+path = "plugin/.claude-plugin/plugin.json"
+match = '"version": "{version}"'
+
+[[release.version_files]]
+path = "server.json"
+match = '"version": "{version}"'
+
+[[release.version_files]]
+path = "gemini-extension.json"
+match = '"version": "{version}"'
+
+[[release.version_files]]
+path = "gemini-extension.json"
+match = 'synapsecloud-mcp=={version}'
+
+[[release.version_files]]
+path = "manifest.json"
+match = '"version": "{version}"'
+
+[[release.version_files]]
+path = "manifest.json"
+match = 'synapsecloud-mcp=={version}'
+
 [[deploy.targets]]
 name = "pypi"
 kind = "pypi"
