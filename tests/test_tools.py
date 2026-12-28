@@ -248,6 +248,13 @@ async def test_a_job_and_its_stages_are_timed(server: MCPServer, synapse: FakeSy
     assert not set(TIMES) & (set(second) | set(third))
 
 
+async def test_a_job_is_answered_without_times(synapse: FakeSynapse) -> None:
+    cluster = Cluster("http://synapse.test", TOKEN, transport=synapse.transport())
+    synapse.failures = [httpx2.Response(500)]
+
+    assert await cluster.times("job") == {}
+
+
 async def test_reads_outputs(server: MCPServer) -> None:
     text = await call(server, "tasks_output", task_id=1, name="out.txt")
     binary = await call(server, "tasks_output", task_id=1, name="out.bin")

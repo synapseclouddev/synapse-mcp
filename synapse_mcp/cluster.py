@@ -49,7 +49,6 @@ ERROR_BYTES = 8 << 10
 LOG_WAIT = 25
 LEFT_OUT_SHOWN = 50
 CONFLICT = 409
-NOT_FOUND = 404
 TIMES = ("created_ms", "started_ms", "finished_ms")
 MAX_PARTS = 100
 MAX_REPORT = 16 << 20
@@ -448,14 +447,11 @@ class Cluster:
         return cast(Job, {**job, "finished": _job_finished(job)})
 
     async def times(self, job_id: str) -> dict[str, int | None]:
-        """When a job was created, started and finished. Nothing when the server does not tell."""
+        """When a job was created, started and finished. Nothing when the server cannot tell."""
         try:
             job = await self._client.job_history(job_id)
 
-        except ServerError as error:
-            if error.status != NOT_FOUND:
-                raise
-
+        except SynapseError:
             return {}
 
         return {name: job.get(name) for name in TIMES}
