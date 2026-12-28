@@ -119,7 +119,9 @@ def create_app(
                 {"Cache-Control": "no-store", "Retry-After": str(RETRY_SECS)},
             )
 
-        return await tokens.handle(request)
+        response: Response = await tokens.handle(request)
+
+        return response
 
     handlers = (
         ("/authorize", authorize.handle, ["GET", "POST"]),
