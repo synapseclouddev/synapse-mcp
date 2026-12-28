@@ -230,9 +230,7 @@ async def test_reads_outputs(server: MCPServer) -> None:
     )
 
 
-async def test_a_default_read_of_an_output_stops_at_32_kib(
-    server: MCPServer, synapse: FakeSynapse
-) -> None:
+async def test_a_default_read_of_an_output_stops_at_32_kib(server: MCPServer, synapse: FakeSynapse) -> None:
     synapse.outputs["big.txt"] = b"a" * (32 << 10) + b"b"
 
     assert "larger than 32768 bytes" in await refuse(server, "tasks_output", task_id=1, name="big.txt")
