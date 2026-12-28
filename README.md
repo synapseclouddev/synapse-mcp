@@ -357,6 +357,7 @@ uvx synapsecloud-mcp --transport oauth
 | `SYNAPSE_URL` | `https://server.synapsecloud.dev` | The Synapse server where people have their clusters. `http` only on the same machine or a private network |
 | `SYNAPSE_MCP_DASHBOARD` | see below | Address of the dashboard where people sign in |
 | `SYNAPSE_MCP_CLIENTS` | Claude and Claude Code | Client ID Metadata Documents of the applications that may ask for access, separated by commas |
+| `SYNAPSE_MCP_STATE` | nothing, `/data` in the image | Folder that keeps the grants over a restart. In a container, mount a volume there |
 | `SYNAPSE_MCP_HOST`, `SYNAPSE_MCP_PORT` | `127.0.0.1`, `8765` | Address to bind |
 
 How people sign in depends on the dashboard:
@@ -370,9 +371,9 @@ How people sign in depends on the dashboard:
 The page without a dashboard uses the token once, to open a session, and does not store it. The cluster needs an owner: `synapse token --email` gives it one.
 
 - It is an OAuth 2.1 server: authorization code with PKCE `S256`, exact redirect addresses, resource indicators and no client registration.
-- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access. After 7 days the person connects again.
+- An access token lasts 15 minutes. Refresh tokens change on each use, and using an old one ends the access, except in the 30 seconds after its change: a repeated request then gets the same new refresh token. After 7 days the person connects again.
 - A request to connect can only be finished in the browser that started it, within 15 minutes, and after a click. Attempts are limited by address.
-- Grants live in the memory of one process and only digests of its tokens are kept. **A restart asks everyone to connect again**, and two copies cannot share the load.
+- Grants live in the memory of one process, and two copies cannot share the load. `SYNAPSE_MCP_STATE` keeps them on disk too: digests of the tokens, and the session encrypted with the refresh token, which the server does not store. After a restart the application renews its access alone. **Without that folder, or without a volume for it, a restart asks everyone to connect again.**
 - It does not start with `SYNAPSE_TOKEN`, `SYNAPSE_MCP_TOKEN`, `SYNAPSE_MCP_FILES`, `SYNAPSE_MCP_PROJECTS` or `SYNAPSE_MCP_SHOW_JOIN_TOKEN` set, so no token of the operator can serve other people.
 - It needs a proxy with TLS in front, which must add the address of the person to the end of `X-Forwarded-For`. The [`Dockerfile`](https://github.com/synapseclouddev/synapse-mcp/blob/main/Dockerfile) runs it.
 
