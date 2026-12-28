@@ -3,12 +3,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+import anyio
 import httpx2
 import pytest
 from mcp import Client
 from mcp.server import MCPServer
 from mcp_types import TextContent
 
+from synapse_mcp.cluster import Cluster
 from tests.fake import LOG, NODE_KEY, TOKEN, FakeSynapse
 
 pytestmark = pytest.mark.anyio
@@ -352,3 +354,31 @@ async def test_a_result_is_sent_once(server: MCPServer) -> None:
         tools = (await client.list_tools()).tools
 
     assert [tool.name for tool in tools if tool.output_schema] == []
+
+
+async def test_saves_the_files_of_a_job_a_few_at_a_time(
+    server: MCPServer, synapse: FakeSynapse, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    active = 0
+    most = 0
+    read = Cluster.output
+
+    async def slow(cluster: Cluster, task_id: int, name: str) -> bytes:
+        nonlocal active, most
+        active += 1
+        most = max(most, active)
+        await anyio.sleep(0.01)
+        active -= 1
+
+        return await read(cluster, task_id, name)
+
+    monkeypatch.setattr(Cluster, "output", slow)
+    synapse.outputs = {f"{number}.txt": str(number).encode() for number in range(10)}
+    job = await call(server, "jobs_run", command="make")
+
+    saved = await call(server, "jobs_save", job_id=job["job_id"], path="all")
+
+    assert most == 4
+    assert [Path(file).name for file in saved["files"]] == list(synapse.outputs)
+    assert (root / "all/9.txt").read_bytes() == b"9"
+    assert "already exists" in await refuse(server, "jobs_save", job_id=job["job_id"], path="all")
