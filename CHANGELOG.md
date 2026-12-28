@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.2 — 2026-12-28
+
+### Tests
+- read the whole pinned version of a manifest (#24) (#86)
+
 ## v0.12.1 — 2026-12-28
 
 ### Bug Fixes
