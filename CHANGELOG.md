@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.11.1 — 2026-12-28
+
+### Features
+- **tools:** say what a pending task waits for (synapse#360) (#75)
+- **tools:** say when jobs and stages were created, started and finished (synapse#310) (#74)
+- **tools:** show machine, time and log of running tasks (synapse#292) (#67)
+- **projects:** send any readable folder from the local server (#70)
+
+### Bug Fixes
+- **tools:** show the latest install of each tool without who asked (synapse#290) (#66)
+- **projects:** treat Windows junctions as links, and pass the tests on Windows (synapse#313) (#72)
+- **projects:** leave out the gcloud configuration folder (#69) (#71)
+- **oauth:** keep people signed in over a restart and a repeated refresh (#287, #291) (#68)
+- **release:** declare the version files a release writes (#24) (#57)
+
+### Performance
+- **tools:** download the files of a job concurrently (#61) (#65)
+- **cluster:** back off while waiting for work (#60) (#64)
+- **tools:** read 32 KiB of an output by default (#59) (#63)
+- **tools:** send each result once (#58) (#62)
+
+### Chores
+- list the job times in the 0.11.0 changelog
+- merge main into release 0.11.0
+- set the version files to 0.11.0
+- **release:** 0.11.0
+
 ## v0.11.0 — 2026-12-28
 
 ### Features
