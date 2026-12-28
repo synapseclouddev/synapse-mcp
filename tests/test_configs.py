@@ -11,6 +11,13 @@ COMMAND = ["uvx", "synapsecloud-mcp"]
 CONFIGS = sorted(path for path in (ROOT / "examples").iterdir() if path.suffix in (".json", ".toml"))
 SKILLS = sorted(path for path in (ROOT / "skills").iterdir() if path.is_dir())
 PLUGIN = sorted(path for path in (ROOT / "plugin").rglob("*") if path.suffix in (".json", ".md"))
+MANIFESTS = (
+    "plugin/.claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    "server.json",
+    "gemini-extension.json",
+    "manifest.json",
+)
 REFUSED = {
     "setup": r"\b(re|un)?install\w*|\bdownload\w*|\bset ?up\b|\bterminal\b|(?<!\S)`?--\w+|&&|\bsudo\b",
     "package manager": r"\b(npm|npx|pnpm|yarn|bun|pip|pipx|uvx?|poetry|brew|apt|cargo|curl|wget|git clone)\b",
@@ -58,17 +65,20 @@ def test_skill_has_a_header(path: Path) -> None:
     assert lines[3] == "---"
 
 
+def test_a_release_writes_every_manifest_version() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    entries = tomllib.loads((ROOT / "platform.toml").read_text())["release"]["version_files"]
+
+    assert {entry["path"] for entry in entries} == set(MANIFESTS)
+
+    for entry in entries:
+        assert entry["match"].format(version=version) in (ROOT / entry["path"]).read_text()
+
+
 def test_manifests_name_the_packaged_version() -> None:
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    files = (
-        "plugin/.claude-plugin/plugin.json",
-        ".claude-plugin/marketplace.json",
-        "server.json",
-        "gemini-extension.json",
-        "manifest.json",
-    )
 
-    for name in files:
+    for name in MANIFESTS:
         text = (ROOT / name).read_text()
 
         assert f'"version": "{version}"' in text
